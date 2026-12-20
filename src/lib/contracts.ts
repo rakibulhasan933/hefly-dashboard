@@ -127,3 +127,44 @@ export const adminInventoryItemSchema = z.object({
   updatedAt: z.string(),
 });
 export type AdminInventoryItemDto = z.infer<typeof adminInventoryItemSchema>;
+
+export const COUPON_TYPES = ["percent", "fixed", "free_delivery"] as const;
+export type CouponType = (typeof COUPON_TYPES)[number];
+
+export const adminDashboardSnapshotSchema = z.object({
+  sales: z.object({
+    today: z.object({
+      orderCount: z.number().int(),
+      grandTotalPaisa: z.number().int(),
+    }),
+    last7Days: z.object({
+      orderCount: z.number().int(),
+      grandTotalPaisa: z.number().int(),
+    }),
+    last30Days: z.object({
+      orderCount: z.number().int(),
+      grandTotalPaisa: z.number().int(),
+    }),
+  }),
+  ordersByStatus: z.array(
+    z.object({
+      status: z.enum(ORDER_STATUSES),
+      count: z.number().int(),
+    }),
+  ),
+  needsReviewCount: z.number().int(),
+  lowStockCount: z.number().int(),
+});
+export type AdminDashboardSnapshotDto = z.infer<
+  typeof adminDashboardSnapshotSchema
+>;
+
+export const adminBlocklistItemSchema = z.object({
+  id: z.string().uuid(),
+  type: z.enum(BLOCKLIST_TYPES),
+  value: z.string(),
+  reason: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type AdminBlocklistItemDto = z.infer<typeof adminBlocklistItemSchema>;
