@@ -100,3 +100,30 @@ export const orderProtectionSettingsSchema = z.object({
 export type OrderProtectionSettingsDto = z.infer<
   typeof orderProtectionSettingsSchema
 >;
+
+export const adminAuthResponseSchema = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  expiresInSeconds: z.number().int().positive(),
+  user: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    email: z.string().email(),
+    role: z.enum(ADMIN_ROLES),
+  }),
+});
+export type AdminAuthResponseDto = z.infer<typeof adminAuthResponseSchema>;
+
+export const adminInventoryItemSchema = z.object({
+  variantId: z.string().uuid(),
+  productId: z.string().uuid(),
+  productName: z.string(),
+  productSlug: z.string(),
+  sku: z.string(),
+  size: z.string(),
+  colour: z.string(),
+  stockQty: z.number().int(),
+  lowStockThreshold: z.number().int(),
+  updatedAt: z.string(),
+});
+export type AdminInventoryItemDto = z.infer<typeof adminInventoryItemSchema>;
