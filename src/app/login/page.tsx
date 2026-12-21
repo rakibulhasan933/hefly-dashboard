@@ -1,0 +1,156 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { AlertCircle, Eye, EyeOff, Loader2, Shield } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { toast } from "sonner";
+import { z } from "zod";
+import { useAdminAuth } from "@/components/admin/admin-auth-provider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { AdminApiError, adminAuthFetch } from "@/lib/api";
+import type { AdminUserDto } from "@/lib/contracts";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid admin email"),
+  password: z.string().min(1, "Enter your password"),
+});
+type LoginFormValues = z.infer<typeof loginSchema>;
+
+export default function AdminLoginPage() {
+  const router = useRouter();
+  const { user, loading, setUser } = useAdminAuth();
+  const [showPass, setShowPass] = React.useState(false);
+  const [serverError, setServerError] = React.useState<string | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
+  });
+
+  React.useEffect(() => {
+    if (!loading && user) {
+      router.replace(user.role === "staff" ? "/orders" : "/");
+    }
+  }, [loading, user, router]);
+
+  const onSubmit = async (values: LoginFormValues) => {
+    setServerError(null);
+    try {
+      const res = await adminAuthFetch<{ user: AdminUserDto }>("/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: values.email.toLowerCase(),
+          password: values.password,
+        }),
+      });
+      setUser(res.user);
+      toast.success(`Welcome back, ${res.user.name}`);
+      router.replace(res.user.role === "staff" ? "/orders" : "/");
+    } catch (err) {
+      const msg =
+        err instanceof AdminApiError ? err.message : "Invalid credentials.";
+      setServerError(msg);
+      toast.error(msg);
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
+      <div className="w-full max-w-md border border-border bg-white p-6 sm:p-8 space-y-6">
+        <div className="flex items-center gap-3 border-b border-border pb-4">
+          <div className="inline-flex size-11 items-center justify-center bg-primary text-primary-foreground">
+            <Shield className="size-5" strokeWidth={1.9} />
+          </div>
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+              Operations
+            </p>
+            <h1 className="text-xl font-black uppercase tracking-tight">
+              Hefly Admin Sign In
+            </h1>
+          </div>
+        </div>
+
+        {serverError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 border border-destructive bg-white p-3 text-xs font-medium text-destructive"
+          >
+            <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+            <span>{serverError}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <div>
+            <Label htmlFor="admin-email">Email</Label>
+            <Input
+              id="admin-email"
+              type="email"
+              autoComplete="email"
+              placeholder="owner@hefly.example"
+              className="mt-1.5"
+              {...register("email")}
+            />
+            {errors.email && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.email.message}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <Label htmlFor="admin-password">Password</Label>
+            <div className="relative mt-1.5">
+              <Input
+                id="admin-password"
+                type={showPass ? "text" : "password"}
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                className="pr-11"
+                {...register("password")}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPass((v) => !v)}
+                aria-label={showPass ? "Hide password" : "Show password"}
+                className="absolute inset-y-0 right-0 inline-flex w-10 items-center justify-center text-muted-foreground hover:text-foreground"
+              >
+                {showPass ? (
+                  <EyeOff className="size-4" strokeWidth={1.9} />
+                ) : (
+                  <Eye className="size-4" strokeWidth={1.9} />
+                )}
+              </button>
+            </div>
+            {errors.password && (
+              <p className="mt-1 text-xs text-destructive">
+                {errors.password.message}
+              </p>
+            )}
+          </div>
+
+          <Button
+            type="submit"
+            disabled={isSubmitting}
+            size="lg"
+            className="w-full"
+          >
+            {isSubmitting && (
+              <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+            )}
+            <span>{isSubmitting ? "Signing In..." : "Sign In"}</span>
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}

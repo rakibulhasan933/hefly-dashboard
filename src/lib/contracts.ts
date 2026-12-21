@@ -168,3 +168,333 @@ export const adminBlocklistItemSchema = z.object({
   createdAt: z.string(),
 });
 export type AdminBlocklistItemDto = z.infer<typeof adminBlocklistItemSchema>;
+
+export const BD_PHONE_REGEX = /^(?:\+?88)?01[3-9]\d{8}$/;
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface AdminUserDto {
+  id: string;
+  name: string;
+  email: string;
+  role: AdminRole;
+}
+
+export interface AdminOrderRowDto {
+  id: string;
+  orderNumber: string;
+  customerId: string | null;
+  status: OrderStatus;
+  subtotal: number;
+  deliveryCharge: number;
+  discountTotal: number;
+  grandTotal: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  bkashTxnId: string | null;
+  deliveryZone: DeliveryZone;
+  shippingSnapshot: {
+    recipientName: string;
+    phone: string;
+    addressLine: string;
+    area: string;
+    district: string;
+    zone: DeliveryZone;
+  };
+  campaignSource: Record<string, string | undefined> | null;
+  courierProvider: string | null;
+  consignmentId: string | null;
+  trackingCode: string | null;
+  codAmount: number;
+  confirmationCalledAt: string | null;
+  confirmationNote: string | null;
+  phoneNormalized: string;
+  riskScore: number;
+  riskFlags: string[];
+  needsReview: boolean;
+  expiresAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminOrderDetailDto extends AdminOrderRowDto {
+  items: Array<{
+    id: string;
+    productId: string;
+    variantId: string;
+    nameSnapshot: string;
+    size: string;
+    colour: string;
+    unitPrice: number;
+    qty: number;
+    lineTotal: number;
+    imageUrlSnapshot: string | null;
+  }>;
+  statusHistory: Array<{
+    id: string;
+    fromStatus: OrderStatus | null;
+    toStatus: OrderStatus;
+    actor: "system" | "customer" | "admin" | "courier";
+    note: string | null;
+    createdAt: string;
+  }>;
+  payments: Array<{
+    id: string;
+    method: PaymentMethod;
+    status: PaymentStatus;
+    amount: number;
+    providerRef: string | null;
+    verifiedAt: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminCategoryDto {
+  id: string;
+  name: string;
+  slug: string;
+  imageUrl: string | null;
+  sortOrder: number;
+  isActive: boolean;
+  parentId: string | null;
+  createdAt: string;
+}
+
+export interface AdminProductImageDto {
+  id?: string;
+  url: string;
+  alt: string;
+  sortOrder: number;
+  isPrimary: boolean;
+}
+
+export interface AdminProductVariantDto {
+  id: string;
+  size: string;
+  colour: string;
+  colourHex: string | null;
+  sku: string;
+  priceOverride: number | null;
+  stockQty: number;
+  lowStockThreshold: number;
+}
+
+export interface SizeChartRowDto {
+  size: string;
+  chest?: string;
+  length?: string;
+  shoulder?: string;
+  waist?: string;
+}
+
+export interface AdminProductDto {
+  id: string;
+  name: string;
+  slug: string;
+  categoryId: string;
+  categoryName?: string | null;
+  description: string;
+  fabricGsm: string | null;
+  basePrice: number;
+  compareAtPrice: number | null;
+  status: ProductStatus;
+  isNewArrival: boolean;
+  isBestSeller: boolean;
+  isHotDeal: boolean;
+  hotDealEndsAt: string | null;
+  sizeChart: SizeChartRowDto[] | null;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  createdAt: string;
+  updatedAt: string;
+  images?: AdminProductImageDto[];
+  variants?: AdminProductVariantDto[];
+  totalStock?: number;
+  variantCount?: number;
+  primaryImageUrl?: string | null;
+}
+
+export interface AdminCustomerRowDto {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  emailVerifiedAt: string | null;
+  preferredSize: string | null;
+  createdAt: string;
+  orderCount: number;
+  totalSpentPaisa: number;
+}
+
+export interface AdminCustomerDetailDto {
+  id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  emailVerifiedAt: string | null;
+  preferredSize: string | null;
+  notificationPrefs: {
+    orderEmail: boolean;
+    promoEmail: boolean;
+    smsUpdates: boolean;
+  };
+  createdAt: string;
+  addresses: Array<{
+    id: string;
+    label: string;
+    recipientName: string;
+    phone: string;
+    addressLine: string;
+    area: string;
+    district: string;
+    zone: DeliveryZone;
+    isDefault: boolean;
+  }>;
+  orders: AdminOrderRowDto[];
+}
+
+export interface AdminReviewDto {
+  id: string;
+  productId: string;
+  productName: string;
+  productSlug: string;
+  customerId: string | null;
+  orderId: string | null;
+  reviewerName: string;
+  rating: number;
+  text: string;
+  status: ReviewStatus;
+  isVerifiedPurchase: boolean;
+  createdAt: string;
+}
+
+export interface AdminReturnDto {
+  id: string;
+  orderId: string;
+  orderNumber: string;
+  customerId: string;
+  type: ReturnType;
+  reason: string;
+  items: Array<{
+    orderItemId: string;
+    variantId: string;
+    qty: number;
+    desiredSize?: string;
+    desiredColour?: string;
+  }>;
+  status: ReturnStatus;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCouponDto {
+  id: string;
+  code: string;
+  type: CouponType;
+  value: number;
+  minSubtotal: number;
+  maxDiscount: number | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  usageLimit: number | null;
+  perCustomerLimit: number | null;
+  usedCount: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface AdminBannerDto {
+  id: string;
+  title: string;
+  subtitle: string | null;
+  desktopImageUrl: string;
+  mobileImageUrl: string;
+  linkUrl: string;
+  ctaLabel: string | null;
+  pricePaisa: number | null;
+  compareAtPricePaisa: number | null;
+  sortOrder: number;
+  isActive: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
+export interface AdminHomepageSectionDto {
+  key: HomepageSectionKey;
+  sortOrder: number;
+  isActive: boolean;
+  config: Record<string, unknown>;
+}
+
+export interface AdminSalesReportDto {
+  from: string;
+  to: string;
+  totals: {
+    orderCount: number;
+    subtotalPaisa: number;
+    deliveryChargePaisa: number;
+    discountTotalPaisa: number;
+    grandTotalPaisa: number;
+  };
+  rows: Array<{
+    date: string;
+    orderCount: number;
+    subtotalPaisa: number;
+    deliveryChargePaisa: number;
+    discountTotalPaisa: number;
+    grandTotalPaisa: number;
+  }>;
+}
+
+export interface AdminProductsReportDto {
+  from: string;
+  to: string;
+  rows: Array<{
+    productId: string;
+    productName: string;
+    unitsSold: number;
+    revenuePaisa: number;
+  }>;
+}
+
+export interface AdminSettingsPayload {
+  delivery_charges?: {
+    insideDhakaPaisa: number;
+    outsideDhakaPaisa: number;
+    freeDeliveryThresholdPaisa: number | null;
+  };
+  payment_methods?: {
+    codEnabled: boolean;
+    bkashManualEnabled: boolean;
+    onlineEnabled: boolean;
+    bkashNumber: string;
+    bkashInstructions: string;
+  };
+  courier?: {
+    defaultProvider: CourierProviderName;
+    steadfastBaseUrl: string;
+  };
+  shop_contact?: {
+    brandName: string;
+    hotline: string;
+    whatsappNumber: string;
+    email: string;
+    address: string;
+  };
+  inventory?: {
+    defaultLowStockThreshold: number;
+  };
+  order_protection?: OrderProtectionSettingsDto & {
+    rateLimits?: {
+      ordersPerPhonePerHour: number;
+      ordersPerIpPerHour: number;
+      ordersCooldownSeconds: number;
+    };
+  };
+}
