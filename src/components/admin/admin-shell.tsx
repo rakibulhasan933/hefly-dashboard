@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   Loader2,
   LogOut,
+  Megaphone,
   Menu,
   MessageSquareQuote,
   Package,
@@ -105,6 +106,12 @@ const NAV_ITEMS: NavItem[] = [
     href: "/content",
     label: "Content",
     icon: Images,
+    roles: ["owner", "manager"],
+  },
+  {
+    href: "/marketing",
+    label: "Marketing",
+    icon: Megaphone,
     roles: ["owner", "manager"],
   },
   {

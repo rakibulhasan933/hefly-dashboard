@@ -58,11 +58,47 @@ export const HOMEPAGE_SECTION_KEYS = [
   "best_sellers",
   "hot_deals",
   "trust",
+  "collection_banner",
   "story",
   "voices",
   "gallery",
 ] as const;
 export type HomepageSectionKey = (typeof HOMEPAGE_SECTION_KEYS)[number];
+
+export const TRUST_ICON_KEYS = [
+  "banknote",
+  "refresh_cw",
+  "truck",
+  "phone",
+  "shield_check",
+  "sparkles",
+] as const;
+export type TrustIconKey = (typeof TRUST_ICON_KEYS)[number];
+
+export interface CollectionBannerConfig {
+  headline?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+}
+
+export interface StoryConfig {
+  heading?: string;
+  caption?: string;
+  imageUrl?: string;
+  ctaLabel?: string;
+  ctaLink?: string;
+  stats?: Array<{ label: string; value: string }>;
+}
+
+export interface TrustSectionConfig {
+  items?: Array<{ icon: TrustIconKey; label: string }>;
+}
+
+export interface GalleryConfig {
+  heading?: string;
+  items?: Array<{ imageUrl: string; alt?: string; productSlug?: string }>;
+}
 
 export const COURIER_PROVIDERS = ["steadfast", "pathao", "redx"] as const;
 export type CourierProviderName = (typeof COURIER_PROVIDERS)[number];
@@ -432,6 +468,52 @@ export interface AdminHomepageSectionDto {
   config: Record<string, unknown>;
 }
 
+export interface AdminMarketingOverviewDto {
+  sources: Array<{
+    source: string;
+    campaign: string;
+    hasFbclid: boolean;
+    orderCount: number;
+    revenuePaisa: number;
+  }>;
+  recentEvents: Array<{
+    id: string;
+    eventName: string;
+    eventId: string;
+    orderId: string | null;
+    cartId: string | null;
+    channel: string;
+    status: string;
+    payload: Record<string, unknown>;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminAbandonedCartRowDto {
+  id: string;
+  customerId: string | null;
+  customerName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  marketingConsent: boolean;
+  itemCount: number;
+  subtotalPaisa: number;
+  abandonedNotifiedAt: string | null;
+  updatedAt: string;
+}
+
+export interface AdminNotificationLogRowDto {
+  id: string;
+  channel: string;
+  template: string;
+  recipient: string;
+  status: string;
+  errorMessage: string | null;
+  payload: Record<string, unknown>;
+  sentAt: string | null;
+  createdAt: string;
+}
+
 export interface AdminSalesReportDto {
   from: string;
   to: string;
@@ -489,6 +571,20 @@ export interface AdminSettingsPayload {
   };
   inventory?: {
     defaultLowStockThreshold: number;
+  };
+  ai_assistant?: {
+    enabled: boolean;
+  };
+  marketing?: {
+    gtmContainerId: string;
+    metaPixelId: string;
+    metaCapiAccessTokenSet?: boolean;
+    metaTestEventCode: string;
+    ga4MeasurementId: string;
+    googleSiteVerification: string;
+    whatsappCloudEnabled: boolean;
+    abandonedCartEnabled: boolean;
+    abandonedCartDelayMinutes: number;
   };
   order_protection?: OrderProtectionSettingsDto & {
     rateLimits?: {

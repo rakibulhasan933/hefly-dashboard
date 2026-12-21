@@ -17,8 +17,14 @@ import { z } from "zod";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   formatBdtPaisa,
+  TRUST_ICON_KEYS,
   type AdminBannerDto,
   type AdminHomepageSectionDto,
+  type CollectionBannerConfig,
+  type GalleryConfig,
+  type StoryConfig,
+  type TrustIconKey,
+  type TrustSectionConfig,
 } from "@/lib/contracts";
 import { ImageUploader } from "@/components/admin/image-uploader";
 import { Badge } from "@/components/ui/badge";
@@ -32,6 +38,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 const SECTION_LABELS: Record<string, string> = {
   new_arrivals: "New Arrivals",
@@ -39,10 +52,18 @@ const SECTION_LABELS: Record<string, string> = {
   best_sellers: "Best Sellers",
   hot_deals: "Hot Deals & Countdown",
   trust: "Trust Row",
+  collection_banner: "Collection Banner",
   story: "Shop Story",
   voices: "Customer Voices",
   gallery: "#WearHefly Gallery",
 };
+
+const CONFIGURABLE_SECTIONS = new Set([
+  "collection_banner",
+  "story",
+  "trust",
+  "gallery",
+]);
 
 const bannerFormSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
@@ -79,6 +100,162 @@ export default function ContentPage() {
   const [savingBanner, setSavingBanner] = useState(false);
   const [savingSections, setSavingSections] = useState(false);
   const [busyBannerId, setBusyBannerId] = useState<string | null>(null);
+  const [editingSection, setEditingSection] =
+    useState<AdminHomepageSectionDto | null>(null);
+  const [colDraft, setColDraft] = useState<CollectionBannerConfig>({});
+  const [storyDraft, setStoryDraft] = useState<StoryConfig>({});
+  const [trustDraft, setTrustDraft] = useState<
+    Array<{ icon: TrustIconKey; label: string }>
+  >([]);
+  const [galleryHeading, setGalleryHeading] = useState("#WearHefly");
+  const [galleryDraft, setGalleryDraft] = useState<
+    Array<{ imageUrl: string; alt: string; productSlug: string }>
+  >([]);
+
+  function openSectionConfig(sec: AdminHomepageSectionDto) {
+    setEditingSection(sec);
+    const cfg = (sec.config ?? {}) as Record<string, unknown>;
+    if (sec.key === "collection_banner") {
+      const c = cfg as CollectionBannerConfig;
+      setColDraft({
+        headline: c.headline ?? "",
+        imageUrl: c.imageUrl ?? "",
+        ctaLabel: c.ctaLabel ?? "Explore Collection",
+        ctaLink: c.ctaLink ?? "/shop",
+      });
+    } else if (sec.key === "story") {
+      const s = cfg as StoryConfig;
+      setStoryDraft({
+        heading: s.heading ?? "Built in Dhaka. Tested for Daily Wear.",
+        caption: s.caption ?? "",
+        imageUrl: s.imageUrl ?? "",
+        ctaLabel: s.ctaLabel ?? "Read Our Story",
+        ctaLink: s.ctaLink ?? "/about",
+        stats: Array.isArray(s.stats) ? s.stats.slice(0, 3) : [],
+      });
+    } else if (sec.key === "trust") {
+      const t = cfg as TrustSectionConfig;
+      setTrustDraft(
+        Array.isArray(t.items) && t.items.length > 0
+          ? t.items
+          : [
+              { icon: "banknote", label: "Cash on Delivery" },
+              { icon: "refresh_cw", label: "7-Day Size Exchange" },
+              { icon: "truck", label: "Fast Nationwide Delivery" },
+              { icon: "phone", label: "Support Hotline" },
+            ],
+      );
+    } else if (sec.key === "gallery") {
+      const g = cfg as GalleryConfig;
+      setGalleryHeading(g.heading ?? "#WearHefly");
+      setGalleryDraft(
+        Array.isArray(g.items)
+          ? g.items.map((it) => ({
+              imageUrl: it.imageUrl,
+              alt: it.alt ?? "",
+              productSlug: it.productSlug ?? "",
+            }))
+          : [],
+      );
+    }
+  }
+
+  async function saveSectionConfig() {
+    if (!editingSection) return;
+    let nextConfig: Record<string, unknown> = {};
+    if (editingSection.key === "collection_banner") {
+      nextConfig = {
+        ...(colDraft.headline?.trim()
+          ? { headline: colDraft.headline.trim() }
+          : {}),
+        ...(colDraft.imageUrl?.trim()
+          ? { imageUrl: colDraft.imageUrl.trim() }
+          : {}),
+        ...(colDraft.ctaLabel?.trim()
+          ? { ctaLabel: colDraft.ctaLabel.trim() }
+          : {}),
+        ...(colDraft.ctaLink?.trim()
+          ? { ctaLink: colDraft.ctaLink.trim() }
+          : {}),
+      };
+    } else if (editingSection.key === "story") {
+      const cleanStats = (storyDraft.stats ?? [])
+        .filter((st) => st.label.trim() && st.value.trim())
+        .slice(0, 3)
+        .map((st) => ({ label: st.label.trim(), value: st.value.trim() }));
+      nextConfig = {
+        ...(storyDraft.heading?.trim()
+          ? { heading: storyDraft.heading.trim() }
+          : {}),
+        ...(storyDraft.caption?.trim()
+          ? { caption: storyDraft.caption.trim() }
+          : {}),
+        ...(storyDraft.imageUrl?.trim()
+          ? { imageUrl: storyDraft.imageUrl.trim() }
+          : {}),
+        ...(storyDraft.ctaLabel?.trim()
+          ? { ctaLabel: storyDraft.ctaLabel.trim() }
+          : {}),
+        ...(storyDraft.ctaLink?.trim()
+          ? { ctaLink: storyDraft.ctaLink.trim() }
+          : {}),
+        ...(cleanStats.length > 0 ? { stats: cleanStats } : {}),
+      };
+    } else if (editingSection.key === "trust") {
+      const cleanItems = trustDraft
+        .filter((it) => it.label.trim())
+        .slice(0, 4)
+        .map((it) => ({ icon: it.icon, label: it.label.trim() }));
+      nextConfig = cleanItems.length > 0 ? { items: cleanItems } : {};
+    } else if (editingSection.key === "gallery") {
+      const cleanItems = galleryDraft
+        .filter((it) => it.imageUrl.trim())
+        .slice(0, 8)
+        .map((it) => ({
+          imageUrl: it.imageUrl.trim(),
+          ...(it.alt.trim() ? { alt: it.alt.trim() } : {}),
+          ...(it.productSlug.trim()
+            ? { productSlug: it.productSlug.trim() }
+            : {}),
+        }));
+      nextConfig = {
+        ...(galleryHeading.trim() ? { heading: galleryHeading.trim() } : {}),
+        items: cleanItems,
+      };
+    }
+
+    const updatedList = sections.map((s) =>
+      s.key === editingSection.key ? { ...s, config: nextConfig } : s,
+    );
+    setSavingSections(true);
+    try {
+      const saved = await adminApiFetch<AdminHomepageSectionDto[]>(
+        "/homepage-sections",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            sections: updatedList.map((s, i) => ({
+              key: s.key,
+              sortOrder: i + 1,
+              isActive: s.isActive,
+              config: s.config ?? {},
+            })),
+          }),
+        },
+      );
+      setSections([...saved].sort((a, b) => a.sortOrder - b.sortOrder));
+      setEditingSection(null);
+      toast.success("Section content updated & published.");
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Failed to save section content.",
+      );
+    } finally {
+      setSavingSections(false);
+    }
+  }
 
   const form = useForm<BannerFormValues>({
     resolver: zodResolver(bannerFormSchema) as never,
@@ -472,6 +649,17 @@ export default function ContentPage() {
                 </div>
 
                 <div className="flex items-center gap-1.5">
+                  {CONFIGURABLE_SECTIONS.has(sec.key) && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => openSectionConfig(sec)}
+                    >
+                      <Pencil className="size-3" strokeWidth={1.9} />
+                      <span>Edit Content</span>
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     size="icon-xs"
@@ -672,6 +860,384 @@ export default function ContentPage() {
               </Button>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Section Content Config Dialog */}
+      <Dialog
+        open={Boolean(editingSection)}
+        onOpenChange={(open) => !open && setEditingSection(null)}
+      >
+        <DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Edit{" "}
+              {editingSection
+                ? SECTION_LABELS[editingSection.key] ?? editingSection.key
+                : "Section"}
+            </DialogTitle>
+          </DialogHeader>
+
+          {editingSection?.key === "collection_banner" && (
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="cb-head">Headline</Label>
+                <Input
+                  id="cb-head"
+                  value={colDraft.headline ?? ""}
+                  onChange={(e) =>
+                    setColDraft((p) => ({ ...p, headline: e.target.value }))
+                  }
+                  placeholder="Essential Outerwear"
+                  className="mt-1.5"
+                />
+              </div>
+              <ImageUploader
+                folder="banners"
+                label="Banner Image (product shot, no people)"
+                value={colDraft.imageUrl ?? ""}
+                onChange={(url) =>
+                  setColDraft((p) => ({ ...p, imageUrl: url }))
+                }
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="cb-cta">CTA Label</Label>
+                  <Input
+                    id="cb-cta"
+                    value={colDraft.ctaLabel ?? ""}
+                    onChange={(e) =>
+                      setColDraft((p) => ({ ...p, ctaLabel: e.target.value }))
+                    }
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="cb-link">CTA Link</Label>
+                  <Input
+                    id="cb-link"
+                    value={colDraft.ctaLink ?? ""}
+                    onChange={(e) =>
+                      setColDraft((p) => ({ ...p, ctaLink: e.target.value }))
+                    }
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {editingSection?.key === "story" && (
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="st-head">Heading</Label>
+                <Input
+                  id="st-head"
+                  value={storyDraft.heading ?? ""}
+                  onChange={(e) =>
+                    setStoryDraft((p) => ({ ...p, heading: e.target.value }))
+                  }
+                  className="mt-1.5"
+                />
+              </div>
+              <div>
+                <Label htmlFor="st-cap">Short Caption (optional, concise)</Label>
+                <Input
+                  id="st-cap"
+                  value={storyDraft.caption ?? ""}
+                  onChange={(e) =>
+                    setStoryDraft((p) => ({ ...p, caption: e.target.value }))
+                  }
+                  className="mt-1.5"
+                />
+              </div>
+              <ImageUploader
+                folder="misc"
+                label="Store / Craft Photo"
+                value={storyDraft.imageUrl ?? ""}
+                onChange={(url) =>
+                  setStoryDraft((p) => ({ ...p, imageUrl: url }))
+                }
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="st-cta">CTA Label</Label>
+                  <Input
+                    id="st-cta"
+                    value={storyDraft.ctaLabel ?? ""}
+                    onChange={(e) =>
+                      setStoryDraft((p) => ({ ...p, ctaLabel: e.target.value }))
+                    }
+                    className="mt-1.5"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="st-link">CTA Link</Label>
+                  <Input
+                    id="st-link"
+                    value={storyDraft.ctaLink ?? ""}
+                    onChange={(e) =>
+                      setStoryDraft((p) => ({ ...p, ctaLink: e.target.value }))
+                    }
+                    className="mt-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 border-t border-border pt-3">
+                <div className="flex items-center justify-between">
+                  <Label>Compact Stats (max 3)</Label>
+                  {(storyDraft.stats?.length ?? 0) < 3 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        setStoryDraft((p) => ({
+                          ...p,
+                          stats: [...(p.stats ?? []), { label: "", value: "" }],
+                        }))
+                      }
+                    >
+                      <Plus className="size-3" strokeWidth={1.9} />
+                      <span>Add Stat</span>
+                    </Button>
+                  )}
+                </div>
+                {(storyDraft.stats ?? []).map((st, idx) => (
+                  <div key={idx} className="grid grid-cols-5 gap-2 items-center">
+                    <Input
+                      placeholder="Value (e.g. 220 GSM)"
+                      value={st.value}
+                      onChange={(e) =>
+                        setStoryDraft((p) => ({
+                          ...p,
+                          stats: (p.stats ?? []).map((x, i) =>
+                            i === idx ? { ...x, value: e.target.value } : x,
+                          ),
+                        }))
+                      }
+                      className="col-span-2"
+                    />
+                    <Input
+                      placeholder="Label (e.g. Combed Cotton)"
+                      value={st.label}
+                      onChange={(e) =>
+                        setStoryDraft((p) => ({
+                          ...p,
+                          stats: (p.stats ?? []).map((x, i) =>
+                            i === idx ? { ...x, label: e.target.value } : x,
+                          ),
+                        }))
+                      }
+                      className="col-span-2"
+                    />
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="outline"
+                      onClick={() =>
+                        setStoryDraft((p) => ({
+                          ...p,
+                          stats: (p.stats ?? []).filter((_, i) => i !== idx),
+                        }))
+                      }
+                    >
+                      <Trash2 className="size-3" strokeWidth={1.9} />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {editingSection?.key === "trust" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label>One-Line Trust Items (max 4)</Label>
+                {trustDraft.length < 4 && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setTrustDraft((p) => [
+                        ...p,
+                        { icon: "shield_check", label: "" },
+                      ])
+                    }
+                  >
+                    <Plus className="size-3" strokeWidth={1.9} />
+                    <span>Add Item</span>
+                  </Button>
+                )}
+              </div>
+              {trustDraft.map((item, idx) => (
+                <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <div className="col-span-5">
+                    <Select
+                      value={item.icon}
+                      onValueChange={(v) =>
+                        setTrustDraft((p) =>
+                          p.map((x, i) =>
+                            i === idx
+                              ? { ...x, icon: (v as TrustIconKey) || "banknote" }
+                              : x,
+                          ),
+                        )
+                      }
+                    >
+                      <SelectTrigger className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TRUST_ICON_KEYS.map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {k.replace("_", " ").toUpperCase()}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Input
+                    placeholder="Short label"
+                    value={item.label}
+                    onChange={(e) =>
+                      setTrustDraft((p) =>
+                        p.map((x, i) =>
+                          i === idx ? { ...x, label: e.target.value } : x,
+                        ),
+                      )
+                    }
+                    className="col-span-6"
+                  />
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="outline"
+                    onClick={() =>
+                      setTrustDraft((p) => p.filter((_, i) => i !== idx))
+                    }
+                  >
+                    <Trash2 className="size-3" strokeWidth={1.9} />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {editingSection?.key === "gallery" && (
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="gl-head">Heading</Label>
+                <Input
+                  id="gl-head"
+                  value={galleryHeading}
+                  onChange={(e) => setGalleryHeading(e.target.value)}
+                  className="mt-1.5"
+                />
+              </div>
+
+              <div className="space-y-3 border-t border-border pt-3">
+                <div className="flex items-center justify-between">
+                  <Label>Gallery Items ({galleryDraft.length}/8)</Label>
+                  {galleryDraft.length < 8 && (
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        setGalleryDraft((p) => [
+                          ...p,
+                          { imageUrl: "", alt: "", productSlug: "" },
+                        ])
+                      }
+                    >
+                      <Plus className="size-3" strokeWidth={1.9} />
+                      <span>Add Photo</span>
+                    </Button>
+                  )}
+                </div>
+                {galleryDraft.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-border p-3 space-y-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase">
+                        Photo #{idx + 1}
+                      </span>
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="outline"
+                        onClick={() =>
+                          setGalleryDraft((p) => p.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <Trash2 className="size-3" strokeWidth={1.9} />
+                      </Button>
+                    </div>
+                    <ImageUploader
+                      folder="misc"
+                      value={item.imageUrl}
+                      onChange={(url) =>
+                        setGalleryDraft((p) =>
+                          p.map((x, i) =>
+                            i === idx ? { ...x, imageUrl: url } : x,
+                          ),
+                        )
+                      }
+                    />
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <Input
+                        placeholder="Alt text"
+                        value={item.alt}
+                        onChange={(e) =>
+                          setGalleryDraft((p) =>
+                            p.map((x, i) =>
+                              i === idx ? { ...x, alt: e.target.value } : x,
+                            ),
+                          )
+                        }
+                      />
+                      <Input
+                        placeholder="Product slug (optional)"
+                        value={item.productSlug}
+                        onChange={(e) =>
+                          setGalleryDraft((p) =>
+                            p.map((x, i) =>
+                              i === idx ? { ...x, productSlug: e.target.value } : x,
+                            ),
+                          )
+                        }
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setEditingSection(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={savingSections}
+              onClick={() => void saveSectionConfig()}
+            >
+              {savingSections && (
+                <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+              )}
+              <span>Save &amp; Publish</span>
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

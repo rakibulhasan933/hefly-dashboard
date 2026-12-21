@@ -37,8 +37,8 @@ export function ImageUploader({
       toast.error("Only JPG, PNG, WebP, or AVIF images are allowed.");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error("Image must be 5 MB or smaller.");
+    if (file.size > 4 * 1024 * 1024) {
+      toast.error("Image must be 4 MB or smaller.");
       return;
     }
 

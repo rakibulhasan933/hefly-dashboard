@@ -51,6 +51,7 @@ const storeSettingsSchema = z.object({
   email: z.string().trim().email("Enter a valid email"),
   address: z.string().trim().min(1, "Address is required").max(300),
   defaultLowStockThreshold: z.coerce.number().int().min(0).max(500),
+  aiAssistantEnabled: z.boolean(),
 });
 
 type StoreSettingsForm = z.infer<typeof storeSettingsSchema>;
@@ -132,6 +133,7 @@ export default function SettingsPage() {
       email: "support@hefly.example",
       address: "Dhaka, Bangladesh",
       defaultLowStockThreshold: 5,
+      aiAssistantEnabled: true,
     },
   });
 
@@ -170,6 +172,7 @@ export default function SettingsPage() {
       const cr = data.courier;
       const sc = data.shop_contact;
       const inv = data.inventory;
+      const ai = data.ai_assistant;
       const op = data.order_protection;
 
       storeForm.reset({
@@ -194,6 +197,7 @@ export default function SettingsPage() {
         email: sc?.email ?? "support@hefly.example",
         address: sc?.address ?? "Dhaka, Bangladesh",
         defaultLowStockThreshold: inv?.defaultLowStockThreshold ?? 5,
+        aiAssistantEnabled: ai?.enabled ?? true,
       });
 
       protectionForm.reset({
@@ -285,6 +289,9 @@ export default function SettingsPage() {
           },
           inventory: {
             defaultLowStockThreshold: values.defaultLowStockThreshold,
+          },
+          ai_assistant: {
+            enabled: values.aiAssistantEnabled,
           },
         }),
       });
@@ -543,6 +550,15 @@ export default function SettingsPage() {
                     }
                   />
                   <span>bKash Manual Send-Money Enabled</span>
+                </label>
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-bold uppercase">
+                  <Checkbox
+                    checked={storeForm.watch("aiAssistantEnabled")}
+                    onCheckedChange={(c) =>
+                      storeForm.setValue("aiAssistantEnabled", Boolean(c))
+                    }
+                  />
+                  <span>Shop AI Shopping Assistant Enabled</span>
                 </label>
               </div>
               <div>
