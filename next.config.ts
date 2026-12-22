@@ -5,12 +5,15 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   images: {
-    formats: ["image/avif", "image/webp"],
     remotePatterns: [
-      { protocol: "https", hostname: "utfs.io" },
-      { protocol: "https", hostname: "*.ufs.sh" },
-      { protocol: "https", hostname: "*.supabase.co" },
+      {
+        protocol: "https",
+        hostname: "**",
+        port: "",
+      },
     ],
+    qualities: [100],
+    formats: ["image/avif", "image/webp"],
   },
   reactCompiler: true,
   turbopack: {
