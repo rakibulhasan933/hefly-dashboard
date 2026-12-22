@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Check, Loader2, ShieldCheck, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
@@ -11,6 +12,7 @@ import {
 } from "@/lib/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Select,
   SelectContent,
@@ -19,7 +21,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
-export default function ReviewsPage() {
+function ReviewsContent() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const statusFilter = sp.get("status") || "all";
+  const page = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
+
   const [items, setItems] = useState<AdminReviewDto[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({
     page: 1,
@@ -28,9 +35,24 @@ export default function ReviewsPage() {
     totalPages: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("all");
-  const [page, setPage] = useState(1);
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  const pushQuery = useCallback(
+    (next: { status?: string; page?: number }) => {
+      const qs = new URLSearchParams(sp.toString());
+      if (next.status !== undefined) {
+        if (next.status && next.status !== "all") qs.set("status", next.status);
+        else qs.delete("status");
+      }
+      if (next.page !== undefined) {
+        if (next.page > 1) qs.set("page", String(next.page));
+        else qs.delete("page");
+      }
+      const s = qs.toString();
+      router.push(s ? `/reviews?${s}` : "/reviews");
+    },
+    [router, sp],
+  );
 
   const fetchReviews = useCallback(async () => {
     const sp = new URLSearchParams();
@@ -124,8 +146,7 @@ export default function ReviewsPage() {
           <Select
             value={statusFilter}
             onValueChange={(v) => {
-              setStatusFilter(v || "all");
-              setPage(1);
+              pushQuery({ status: v || "all", page: 1 });
             }}
           >
             <SelectTrigger className="w-full">
@@ -231,33 +252,27 @@ export default function ReviewsPage() {
         )}
       </div>
 
-      {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between border border-border bg-white px-4 py-2.5 text-xs">
-          <span className="text-muted-foreground">
-            Page {meta.page} of {meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={meta.page}
+        limit={meta.limit}
+        total={meta.total}
+        totalPages={meta.totalPages}
+        onPageChange={(targetPage) => pushQuery({ page: targetPage })}
+      />
     </div>
+  );
+}
+
+export default function ReviewsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-muted-foreground">
+          Loading reviews...
+        </div>
+      }
+    >
+      <ReviewsContent />
+    </Suspense>
   );
 }

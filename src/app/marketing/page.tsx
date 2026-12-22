@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -18,15 +19,19 @@ import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   formatBdtPaisa,
   type AdminAbandonedCartRowDto,
+  type AdminAbandonedCartsResponseDto,
   type AdminMarketingOverviewDto,
   type AdminNotificationLogRowDto,
+  type AdminNotificationLogsResponseDto,
   type AdminSettingsPayload,
+  type PaginationMeta,
 } from "@/lib/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -51,10 +56,29 @@ const marketingFormSchema = z.object({
 
 type MarketingFormValues = z.infer<typeof marketingFormSchema>;
 
-export default function MarketingPage() {
-  const [tab, setTab] = useState<
-    "tracking" | "campaigns" | "abandoned" | "notifications"
-  >("tracking");
+type MarketingTab = "tracking" | "campaigns" | "abandoned" | "notifications";
+
+const EMPTY_META: PaginationMeta = {
+  page: 1,
+  limit: 20,
+  total: 0,
+  totalPages: 0,
+};
+
+function MarketingContent() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const rawTab = sp.get("tab");
+  const tab: MarketingTab =
+    rawTab === "campaigns" || rawTab === "abandoned" || rawTab === "notifications"
+      ? rawTab
+      : "tracking";
+  const pageParam = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
+  const eventsPageParam = Math.max(
+    1,
+    Number.parseInt(sp.get("eventsPage") || "1", 10) || 1,
+  );
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [tokenConfigured, setTokenConfigured] = useState(false);
@@ -65,10 +89,37 @@ export default function MarketingPage() {
   const [abandonedCarts, setAbandonedCarts] = useState<
     AdminAbandonedCartRowDto[]
   >([]);
+  const [abandonedMeta, setAbandonedMeta] =
+    useState<PaginationMeta>(EMPTY_META);
   const [notifications, setNotifications] = useState<
     AdminNotificationLogRowDto[]
   >([]);
+  const [notificationsMeta, setNotificationsMeta] =
+    useState<PaginationMeta>(EMPTY_META);
   const [runningAbandoned, setRunningAbandoned] = useState(false);
+
+  const pushNav = useCallback(
+    (next: { tab?: MarketingTab; page?: number; eventsPage?: number }) => {
+      const qs = new URLSearchParams(sp.toString());
+      if (next.tab !== undefined) {
+        if (next.tab === "tracking") qs.delete("tab");
+        else qs.set("tab", next.tab);
+        if (next.page === undefined) qs.delete("page");
+        if (next.eventsPage === undefined) qs.delete("eventsPage");
+      }
+      if (next.page !== undefined) {
+        if (next.page > 1) qs.set("page", String(next.page));
+        else qs.delete("page");
+      }
+      if (next.eventsPage !== undefined) {
+        if (next.eventsPage > 1) qs.set("eventsPage", String(next.eventsPage));
+        else qs.delete("eventsPage");
+      }
+      const s = qs.toString();
+      router.push(s ? `/marketing?${s}` : "/marketing");
+    },
+    [router, sp],
+  );
 
   const form = useForm<MarketingFormValues>({
     resolver: zodResolver(marketingFormSchema) as never,
@@ -115,32 +166,37 @@ export default function MarketingPage() {
     }
   }, [form]);
 
-  const loadTabData = useCallback(async (activeTab: string) => {
-    try {
-      if (activeTab === "campaigns") {
-        const res = await adminApiFetch<AdminMarketingOverviewDto>(
-          "/marketing/overview",
+  const loadTabData = useCallback(
+    async (activeTab: MarketingTab, pg = pageParam, evPg = eventsPageParam) => {
+      try {
+        if (activeTab === "campaigns") {
+          const res = await adminApiFetch<AdminMarketingOverviewDto>(
+            `/marketing/overview?sourcesPage=${pg}&sourcesLimit=20&eventsPage=${evPg}&eventsLimit=20`,
+          );
+          setOverview(res);
+        } else if (activeTab === "abandoned") {
+          const res = await adminApiFetch<AdminAbandonedCartsResponseDto>(
+            `/marketing/abandoned-carts?page=${pg}&limit=20`,
+          );
+          setAbandonedCarts(res.items ?? []);
+          setAbandonedMeta(res.meta ?? EMPTY_META);
+        } else if (activeTab === "notifications") {
+          const res = await adminApiFetch<AdminNotificationLogsResponseDto>(
+            `/marketing/notifications?page=${pg}&limit=20`,
+          );
+          setNotifications(res.items ?? []);
+          setNotificationsMeta(res.meta ?? EMPTY_META);
+        }
+      } catch (err) {
+        toast.error(
+          err instanceof AdminApiError
+            ? err.message
+            : "Failed to load marketing data.",
         );
-        setOverview(res);
-      } else if (activeTab === "abandoned") {
-        const res = await adminApiFetch<AdminAbandonedCartRowDto[]>(
-          "/marketing/abandoned-carts",
-        );
-        setAbandonedCarts(res);
-      } else if (activeTab === "notifications") {
-        const res = await adminApiFetch<AdminNotificationLogRowDto[]>(
-          "/marketing/notifications",
-        );
-        setNotifications(res);
       }
-    } catch (err) {
-      toast.error(
-        err instanceof AdminApiError
-          ? err.message
-          : "Failed to load marketing data.",
-      );
-    }
-  }, []);
+    },
+    [pageParam, eventsPageParam],
+  );
 
   useEffect(() => {
     let active = true;
@@ -267,7 +323,7 @@ export default function MarketingPage() {
           <Button
             type="button"
             variant={tab === "tracking" ? "default" : "outline"}
-            onClick={() => setTab("tracking")}
+            onClick={() => pushNav({ tab: "tracking" })}
           >
             <Megaphone className="size-4" strokeWidth={1.9} />
             <span>Tracking &amp; SEO</span>
@@ -275,14 +331,14 @@ export default function MarketingPage() {
           <Button
             type="button"
             variant={tab === "campaigns" ? "default" : "outline"}
-            onClick={() => setTab("campaigns")}
+            onClick={() => pushNav({ tab: "campaigns" })}
           >
             <span>Campaign Sources</span>
           </Button>
           <Button
             type="button"
             variant={tab === "abandoned" ? "default" : "outline"}
-            onClick={() => setTab("abandoned")}
+            onClick={() => pushNav({ tab: "abandoned" })}
           >
             <ShoppingCart className="size-4" strokeWidth={1.9} />
             <span>Abandoned Carts</span>
@@ -290,7 +346,7 @@ export default function MarketingPage() {
           <Button
             type="button"
             variant={tab === "notifications" ? "default" : "outline"}
-            onClick={() => setTab("notifications")}
+            onClick={() => pushNav({ tab: "notifications" })}
           >
             <Bell className="size-4" strokeWidth={1.9} />
             <span>Notification Log</span>
@@ -516,6 +572,15 @@ export default function MarketingPage() {
               </Table>
             )}
           </section>
+          {overview?.sourcesMeta && (
+            <Pagination
+              page={overview.sourcesMeta.page}
+              limit={overview.sourcesMeta.limit}
+              total={overview.sourcesMeta.total}
+              totalPages={overview.sourcesMeta.totalPages}
+              onPageChange={(p) => pushNav({ page: p })}
+            />
+          )}
 
           <section className="border border-border bg-white">
             <div className="border-b border-border px-4 py-3">
@@ -560,120 +625,161 @@ export default function MarketingPage() {
               </Table>
             )}
           </section>
+          {overview?.eventsMeta && (
+            <Pagination
+              page={overview.eventsMeta.page}
+              limit={overview.eventsMeta.limit}
+              total={overview.eventsMeta.total}
+              totalPages={overview.eventsMeta.totalPages}
+              onPageChange={(p) => pushNav({ eventsPage: p })}
+            />
+          )}
         </div>
       ) : tab === "abandoned" ? (
-        <section className="border border-border bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">
-              Unconverted Carts ({abandonedCarts.length})
-            </h2>
-            <Button
-              type="button"
-              size="sm"
-              disabled={runningAbandoned}
-              onClick={() => void runAbandonedCheck()}
-            >
-              {runningAbandoned ? (
-                <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
-              ) : (
-                <Play className="size-3.5" strokeWidth={1.9} />
-              )}
-              <span>Run Reminder Check</span>
-            </Button>
-          </div>
+        <div className="space-y-4">
+          <section className="border border-border bg-white">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                Unconverted Carts ({abandonedMeta.total})
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                disabled={runningAbandoned}
+                onClick={() => void runAbandonedCheck()}
+              >
+                {runningAbandoned ? (
+                  <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+                ) : (
+                  <Play className="size-3.5" strokeWidth={1.9} />
+                )}
+                <span>Run Reminder Check</span>
+              </Button>
+            </div>
 
-          {abandonedCarts.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No active unconverted carts right now.
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Lead / Customer</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead className="text-right">Items</TableHead>
-                  <TableHead className="text-right">Value</TableHead>
-                  <TableHead>Reminder</TableHead>
-                  <TableHead className="text-right">Updated</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {abandonedCarts.map((c) => (
-                  <TableRow key={c.id}>
-                    <TableCell className="font-bold">
-                      {c.customerName || "Guest Shopper"}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      {c.contactPhone || c.contactEmail || "No contact"}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {c.itemCount}
-                    </TableCell>
-                    <TableCell className="text-right font-bold tabular-nums">
-                      {formatBdtPaisa(c.subtotalPaisa)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
-                        {c.abandonedNotifiedAt ? "SENT" : "PENDING"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                      {new Date(c.updatedAt).toLocaleString()}
-                    </TableCell>
+            {abandonedCarts.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                No active unconverted carts right now.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Lead / Customer</TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead className="text-right">Items</TableHead>
+                    <TableHead className="text-right">Value</TableHead>
+                    <TableHead>Reminder</TableHead>
+                    <TableHead className="text-right">Updated</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </section>
+                </TableHeader>
+                <TableBody>
+                  {abandonedCarts.map((c) => (
+                    <TableRow key={c.id}>
+                      <TableCell className="font-bold">
+                        {c.customerName || "Guest Shopper"}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {c.contactPhone || c.contactEmail || "No contact"}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {c.itemCount}
+                      </TableCell>
+                      <TableCell className="text-right font-bold tabular-nums">
+                        {formatBdtPaisa(c.subtotalPaisa)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">
+                          {c.abandonedNotifiedAt ? "SENT" : "PENDING"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
+                        {new Date(c.updatedAt).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </section>
+          <Pagination
+            page={abandonedMeta.page}
+            limit={abandonedMeta.limit}
+            total={abandonedMeta.total}
+            totalPages={abandonedMeta.totalPages}
+            onPageChange={(p) => pushNav({ page: p })}
+          />
+        </div>
       ) : (
-        <section className="border border-border bg-white">
-          <div className="border-b border-border px-4 py-3">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">
-              Notification Dispatch Log ({notifications.length})
-            </h2>
-          </div>
-          {notifications.length === 0 ? (
-            <div className="p-8 text-center text-xs text-muted-foreground">
-              No notifications dispatched yet.
+        <div className="space-y-4">
+          <section className="border border-border bg-white">
+            <div className="border-b border-border px-4 py-3">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                Notification Dispatch Log ({notificationsMeta.total})
+              </h2>
             </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Channel</TableHead>
-                  <TableHead>Template</TableHead>
-                  <TableHead>Recipient</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Time</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {notifications.map((n) => (
-                  <TableRow key={n.id}>
-                    <TableCell className="font-bold uppercase text-xs">
-                      {n.channel}
-                    </TableCell>
-                    <TableCell className="text-xs font-mono">
-                      {n.template}
-                    </TableCell>
-                    <TableCell className="text-xs">{n.recipient}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className="uppercase">
-                        {n.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
-                      {new Date(n.createdAt).toLocaleString()}
-                    </TableCell>
+            {notifications.length === 0 ? (
+              <div className="p-8 text-center text-xs text-muted-foreground">
+                No notifications dispatched yet.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Channel</TableHead>
+                    <TableHead>Template</TableHead>
+                    <TableHead>Recipient</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Time</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </section>
+                </TableHeader>
+                <TableBody>
+                  {notifications.map((n) => (
+                    <TableRow key={n.id}>
+                      <TableCell className="font-bold uppercase text-xs">
+                        {n.channel}
+                      </TableCell>
+                      <TableCell className="text-xs font-mono">
+                        {n.template}
+                      </TableCell>
+                      <TableCell className="text-xs">{n.recipient}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="uppercase">
+                          {n.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right text-xs text-muted-foreground tabular-nums">
+                        {new Date(n.createdAt).toLocaleString()}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </section>
+          <Pagination
+            page={notificationsMeta.page}
+            limit={notificationsMeta.limit}
+            total={notificationsMeta.total}
+            totalPages={notificationsMeta.totalPages}
+            onPageChange={(p) => pushNav({ page: p })}
+          />
+        </div>
       )}
     </div>
+  );
+}
+
+export default function MarketingPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-muted-foreground">
+          Loading marketing...
+        </div>
+      }
+    >
+      <MarketingContent />
+    </Suspense>
   );
 }

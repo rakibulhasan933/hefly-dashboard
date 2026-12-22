@@ -4,8 +4,6 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Loader2,
   Search,
@@ -16,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Select,
   SelectContent,
@@ -391,33 +390,13 @@ function OrdersContent() {
       </div>
 
       {/* Pagination */}
-      {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between border border-border bg-white p-3">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={meta.page <= 1}
-            onClick={() => pushFilter({ page: meta.page - 1 })}
-          >
-            <ChevronLeft className="size-4" strokeWidth={1.9} />
-            <span>Previous</span>
-          </Button>
-          <span className="text-xs font-bold uppercase tabular-nums">
-            Page {meta.page} of {meta.totalPages}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={meta.page >= meta.totalPages}
-            onClick={() => pushFilter({ page: meta.page + 1 })}
-          >
-            <span>Next</span>
-            <ChevronRight className="size-4" strokeWidth={1.9} />
-          </Button>
-        </div>
-      )}
+      <Pagination
+        page={meta.page}
+        limit={meta.limit}
+        total={meta.total}
+        totalPages={meta.totalPages}
+        onPageChange={(targetPage) => pushFilter({ page: targetPage })}
+      />
     </div>
   );
 }

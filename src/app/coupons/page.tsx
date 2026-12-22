@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Pencil, Plus, Trash2 } from "lucide-react";
@@ -11,11 +12,14 @@ import {
   COUPON_TYPES,
   formatBdtPaisa,
   type AdminCouponDto,
+  type AdminCouponsResponseDto,
   type CouponType,
+  type PaginationMeta,
 } from "@/lib/contracts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Dialog,
   DialogContent,
@@ -63,8 +67,18 @@ function toDatetimeLocal(iso: string | null): string {
   return new Date(d.getTime() - offsetMs).toISOString().slice(0, 16);
 }
 
-export default function CouponsPage() {
+function CouponsContent() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const pageParam = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
+
   const [coupons, setCoupons] = useState<AdminCouponDto[]>([]);
+  const [meta, setMeta] = useState<PaginationMeta>({
+    page: 1,
+    limit: 20,
+    total: 0,
+    totalPages: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<AdminCouponDto | null>(null);
@@ -90,8 +104,11 @@ export default function CouponsPage() {
   const loadCoupons = useCallback(async () => {
     setLoading(true);
     try {
-      const list = await adminApiFetch<AdminCouponDto[]>("/coupons");
-      setCoupons(list);
+      const res = await adminApiFetch<AdminCouponsResponseDto>(
+        `/coupons?page=${pageParam}&limit=20`,
+      );
+      setCoupons(res.items ?? []);
+      setMeta(res.meta);
     } catch (err) {
       toast.error(
         err instanceof AdminApiError ? err.message : "Failed to load coupons.",
@@ -99,11 +116,19 @@ export default function CouponsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [pageParam]);
 
   useEffect(() => {
     void loadCoupons();
   }, [loadCoupons]);
+
+  function setPage(targetPage: number) {
+    const qs = new URLSearchParams(sp.toString());
+    if (targetPage > 1) qs.set("page", String(targetPage));
+    else qs.delete("page");
+    const s = qs.toString();
+    router.push(s ? `/coupons?${s}` : "/coupons");
+  }
 
   function openCreate() {
     setEditing(null);
@@ -414,6 +439,14 @@ export default function CouponsPage() {
         )}
       </div>
 
+      <Pagination
+        page={meta.page}
+        limit={meta.limit}
+        total={meta.total}
+        totalPages={meta.totalPages}
+        onPageChange={setPage}
+      />
+
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -565,5 +598,19 @@ export default function CouponsPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function CouponsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-muted-foreground">
+          Loading coupons...
+        </div>
+      }
+    >
+      <CouponsContent />
+    </Suspense>
   );
 }

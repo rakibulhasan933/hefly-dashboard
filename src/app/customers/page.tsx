@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Search, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
@@ -13,6 +14,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Pagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -22,7 +24,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-export default function CustomersPage() {
+function CustomersContent() {
+  const router = useRouter();
+  const sp = useSearchParams();
+  const qParam = sp.get("q") || "";
+  const pageParam = Math.max(1, Number.parseInt(sp.get("page") || "1", 10) || 1);
+
   const [items, setItems] = useState<AdminCustomerRowDto[]>([]);
   const [meta, setMeta] = useState<PaginationMeta>({
     page: 1,
@@ -31,36 +38,35 @@ export default function CustomersPage() {
     totalPages: 0,
   });
   const [loading, setLoading] = useState(true);
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState(qParam);
+
+  const pushQuery = useCallback(
+    (next: { q?: string; page?: number }) => {
+      const qs = new URLSearchParams(sp.toString());
+      if (next.q !== undefined) {
+        if (next.q.trim()) qs.set("q", next.q.trim());
+        else qs.delete("q");
+      }
+      if (next.page !== undefined) {
+        if (next.page > 1) qs.set("page", String(next.page));
+        else qs.delete("page");
+      }
+      const s = qs.toString();
+      router.push(s ? `/customers?${s}` : "/customers");
+    },
+    [router, sp],
+  );
 
   const fetchCustomers = useCallback(async () => {
-    const sp = new URLSearchParams();
-    sp.set("page", String(page));
-    sp.set("limit", "20");
-    if (q.trim()) sp.set("q", q.trim());
+    const qs = new URLSearchParams();
+    qs.set("page", String(pageParam));
+    qs.set("limit", "20");
+    if (qParam) qs.set("q", qParam);
     return adminApiFetch<{
       items: AdminCustomerRowDto[];
       meta: PaginationMeta;
-    }>(`/customers?${sp.toString()}`);
-  }, [page, q]);
-
-  const loadCustomers = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetchCustomers();
-      setItems(res.items);
-      setMeta(res.meta);
-    } catch (err) {
-      toast.error(
-        err instanceof AdminApiError
-          ? err.message
-          : "Failed to load customers.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchCustomers]);
+    }>(`/customers?${qs.toString()}`);
+  }, [pageParam, qParam]);
 
   useEffect(() => {
     let active = true;
@@ -103,8 +109,7 @@ export default function CustomersPage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            setPage(1);
-            void loadCustomers();
+            pushQuery({ q: searchInput, page: 1 });
           }}
           className="flex w-full sm:w-auto gap-2"
         >
@@ -115,11 +120,8 @@ export default function CustomersPage() {
             />
             <Input
               placeholder="Name, email, or phone..."
-              value={q}
-              onChange={(e) => {
-                setQ(e.target.value);
-                setPage(1);
-              }}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               className="pl-8"
             />
           </div>
@@ -239,33 +241,27 @@ export default function CustomersPage() {
         )}
       </div>
 
-      {meta.totalPages > 1 && (
-        <div className="flex items-center justify-between border border-border bg-white px-4 py-2.5 text-xs">
-          <span className="text-muted-foreground">
-            Page {meta.page} of {meta.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={page >= meta.totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        page={meta.page}
+        limit={meta.limit}
+        total={meta.total}
+        totalPages={meta.totalPages}
+        onPageChange={(targetPage) => pushQuery({ page: targetPage })}
+      />
     </div>
+  );
+}
+
+export default function CustomersPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-muted-foreground">
+          Loading customers...
+        </div>
+      }
+    >
+      <CustomersContent />
+    </Suspense>
   );
 }

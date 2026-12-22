@@ -445,6 +445,11 @@ export interface AdminCouponDto {
   createdAt: string;
 }
 
+export interface AdminCouponsResponseDto {
+  items: AdminCouponDto[];
+  meta: PaginationMeta;
+}
+
 export interface AdminBannerDto {
   id: string;
   title: string;
@@ -476,6 +481,7 @@ export interface AdminMarketingOverviewDto {
     orderCount: number;
     revenuePaisa: number;
   }>;
+  sourcesMeta: PaginationMeta;
   recentEvents: Array<{
     id: string;
     eventName: string;
@@ -487,6 +493,7 @@ export interface AdminMarketingOverviewDto {
     payload: Record<string, unknown>;
     createdAt: string;
   }>;
+  eventsMeta: PaginationMeta;
 }
 
 export interface AdminAbandonedCartRowDto {
@@ -502,6 +509,11 @@ export interface AdminAbandonedCartRowDto {
   updatedAt: string;
 }
 
+export interface AdminAbandonedCartsResponseDto {
+  items: AdminAbandonedCartRowDto[];
+  meta: PaginationMeta;
+}
+
 export interface AdminNotificationLogRowDto {
   id: string;
   channel: string;
@@ -512,6 +524,11 @@ export interface AdminNotificationLogRowDto {
   payload: Record<string, unknown>;
   sentAt: string | null;
   createdAt: string;
+}
+
+export interface AdminNotificationLogsResponseDto {
+  items: AdminNotificationLogRowDto[];
+  meta: PaginationMeta;
 }
 
 export interface AdminSalesReportDto {
