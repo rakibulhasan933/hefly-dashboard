@@ -13,6 +13,7 @@ const ALLOWED_TYPES = [
   "image/webp",
   "image/avif",
 ] as const;
+const MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
 
 export function ImageUploader({
   folder,
@@ -37,35 +38,38 @@ export function ImageUploader({
       toast.error("Only JPG, PNG, WebP, or AVIF images are allowed.");
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      toast.error("Image must be 4 MB or smaller.");
+    if (file.size > MAX_UPLOAD_BYTES) {
+      toast.error("Image must be 200 MB or smaller.");
       return;
     }
 
     setUploading(true);
     try {
-      const dataBase64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Could not read file"));
-        reader.readAsDataURL(file);
-      });
-
-      const uploaded = await adminApiFetch<{
+      const signed = await adminApiFetch<{
+        uploadUrl: string;
+        uploadMethod: "PUT" | "POST";
         objectKey: string;
         publicUrl: string;
-      }>("/uploads/direct", {
+      }>("/uploads/signed-url", {
         method: "POST",
         body: JSON.stringify({
           folder,
-          fileName: file.name,
           contentType: file.type,
-          dataBase64,
+          maxSizeBytes: MAX_UPLOAD_BYTES,
         }),
       });
 
-      onChange(uploaded.publicUrl);
-      toast.success("Image uploaded to UploadThing.");
+      const storageResponse = await fetch(signed.uploadUrl, {
+        method: signed.uploadMethod,
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!storageResponse.ok) {
+        throw new Error("Storage upload failed");
+      }
+
+      onChange(signed.publicUrl);
+      toast.success("Image uploaded successfully.");
     } catch (err) {
       const apiErr = err instanceof AdminApiError ? err : null;
       toast.error(
@@ -80,9 +84,7 @@ export function ImageUploader({
   return (
     <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-bold text-slate-700">
-          {label}
-        </span>
+        <span className="text-xs font-bold text-slate-700">{label}</span>
 
         <div className="flex items-center gap-2">
           <label
@@ -143,9 +145,7 @@ export function ImageUploader({
             alt="Upload preview"
             className="size-16 rounded-xl border border-slate-200 bg-white object-cover"
           />
-          <span className="truncate text-[11px] text-slate-500">
-            {value}
-          </span>
+          <span className="truncate text-[11px] text-slate-500">{value}</span>
         </div>
       )}
     </div>
