@@ -39,6 +39,8 @@ async function proxyAdminRequest(
     req.method !== "GET" && req.method !== "HEAD" && req.method !== "DELETE";
   const bodyBuffer = hasBody ? await req.arrayBuffer() : undefined;
 
+  const isStreamingEndpoint = joinedPath === "ai/chat";
+
   const doFetch = (token: string) => {
     const headers = new Headers();
     headers.set("Authorization", `Bearer ${token}`);
@@ -53,7 +55,7 @@ async function proxyAdminRequest(
       headers,
       body: bodyBuffer && bodyBuffer.byteLength > 0 ? bodyBuffer : undefined,
       cache: "no-store",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(isStreamingEndpoint ? 45_000 : 20_000),
     });
   };
 
@@ -66,6 +68,23 @@ async function proxyAdminRequest(
         accessToken = rotated.accessToken;
         upstream = await doFetch(accessToken);
       }
+    }
+
+    const upstreamContentType = upstream.headers.get("content-type") || "";
+    if (
+      upstream.ok &&
+      (isStreamingEndpoint || upstreamContentType.includes("text/event-stream")) &&
+      upstream.body
+    ) {
+      const headers = copyUpstreamHeaders(upstream);
+      headers.set("Content-Type", "text/event-stream; charset=utf-8");
+      headers.set("Cache-Control", "no-cache, no-transform");
+      const res = new NextResponse(upstream.body, {
+        status: upstream.status,
+        headers,
+      });
+      if (rotated) setAdminAuthCookies(res, rotated);
+      return res;
     }
 
     const payload = await upstream.arrayBuffer();

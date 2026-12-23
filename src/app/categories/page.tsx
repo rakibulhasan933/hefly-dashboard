@@ -151,12 +151,12 @@ export default function AdminCategoriesPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
             Catalog
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Categories ({categories.length})
           </h1>
         </div>
@@ -166,14 +166,14 @@ export default function AdminCategoriesPage() {
         </Button>
       </div>
 
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center gap-2 p-8 justify-center text-sm text-slate-500">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading categories...</span>
           </div>
         ) : categories.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
+          <div className="p-8 text-center text-sm text-slate-500">
             No categories created yet.
           </div>
         ) : (
@@ -190,14 +190,14 @@ export default function AdminCategoriesPage() {
             <TableBody>
               {categories.map((cat) => (
                 <TableRow key={cat.id}>
-                  <TableCell className="font-bold">
+                  <TableCell className="font-bold text-slate-900">
                     <div className="flex items-center gap-2.5">
                       {cat.imageUrl && (
                         /* eslint-disable-next-line @next/next/no-img-element */
                         <img
                           src={cat.imageUrl}
                           alt={cat.name}
-                          className="size-9 border border-border object-cover"
+                          className="size-9 rounded-lg border border-slate-200 object-cover"
                         />
                       )}
                       <span>{cat.name}</span>

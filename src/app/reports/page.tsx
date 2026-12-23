@@ -122,10 +122,13 @@ export default function ReportsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Exports
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Sales &amp; Product Reports
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Excludes cancelled and returned orders
           </p>
         </div>
@@ -164,43 +167,43 @@ export default function ReportsPage() {
       </div>
 
       {loading ? (
-        <div className="border border-border bg-white flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-          <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+        <div className="rounded-2xl border border-slate-200/80 bg-white flex items-center justify-center py-12 text-xs text-slate-500 gap-2 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
           <span>Generating reports...</span>
         </div>
       ) : (
         <>
           {sales && (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="border border-border bg-white p-4">
-                <p className="text-[11px] font-bold uppercase text-muted-foreground">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-bold uppercase text-slate-400">
                   Orders
                 </p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                <p className="mt-1 text-2xl font-extrabold text-slate-900 tabular-nums">
                   {sales.totals.orderCount}
                 </p>
               </div>
-              <div className="border border-border bg-white p-4">
-                <p className="text-[11px] font-bold uppercase text-muted-foreground">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-bold uppercase text-slate-400">
                   Product Subtotal
                 </p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                <p className="mt-1 text-2xl font-extrabold text-indigo-700 tabular-nums">
                   {formatBdtPaisa(sales.totals.subtotalPaisa)}
                 </p>
               </div>
-              <div className="border border-border bg-white p-4">
-                <p className="text-[11px] font-bold uppercase text-muted-foreground">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-bold uppercase text-slate-400">
                   Discounts
                 </p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                <p className="mt-1 text-2xl font-extrabold text-amber-600 tabular-nums">
                   {formatBdtPaisa(sales.totals.discountTotalPaisa)}
                 </p>
               </div>
-              <div className="border border-border bg-white p-4">
-                <p className="text-[11px] font-bold uppercase text-muted-foreground">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+                <p className="text-[11px] font-bold uppercase text-slate-400">
                   Grand Total
                 </p>
-                <p className="mt-1 text-2xl font-extrabold tabular-nums">
+                <p className="mt-1 text-2xl font-extrabold text-emerald-700 tabular-nums">
                   {formatBdtPaisa(sales.totals.grandTotalPaisa)}
                 </p>
               </div>
@@ -209,9 +212,9 @@ export default function ReportsPage() {
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             {/* Daily Sales */}
-            <section className="border border-border bg-white">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                <h2 className="text-xs font-extrabold uppercase tracking-wider">
+            <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h2 className="text-sm font-bold text-slate-900">
                   Daily Sales Breakdown
                 </h2>
                 <Button
@@ -230,7 +233,7 @@ export default function ReportsPage() {
                 </Button>
               </div>
               {!sales || sales.rows.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted-foreground">
+                <div className="p-6 text-center text-xs text-slate-500">
                   No sales recorded in this date range.
                 </div>
               ) : (
@@ -266,9 +269,9 @@ export default function ReportsPage() {
             </section>
 
             {/* Product Sales */}
-            <section className="border border-border bg-white">
-              <div className="flex items-center justify-between border-b border-border px-4 py-3">
-                <h2 className="text-xs font-extrabold uppercase tracking-wider">
+            <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+                <h2 className="text-sm font-bold text-slate-900">
                   Product-Wise Sales
                 </h2>
                 <Button

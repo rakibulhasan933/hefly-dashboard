@@ -140,9 +140,9 @@ export default function ContentPage() {
           ? t.items
           : [
               { icon: "banknote", label: "Cash on Delivery" },
-              { icon: "refresh_cw", label: "7-Day Size Exchange" },
-              { icon: "truck", label: "Fast Nationwide Delivery" },
-              { icon: "phone", label: "Support Hotline" },
+              { icon: "globe", label: "Worldwide Delivery" },
+              { icon: "refresh_cw", label: "7 Days Exchange" },
+              { icon: "phone", label: "Customer Hotline" },
             ],
       );
     } else if (sec.key === "gallery") {
@@ -474,10 +474,13 @@ export default function ContentPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Storefront CMS
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Content &amp; Homepage
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Manage hero product banners and storefront section layout
           </p>
         </div>
@@ -501,8 +504,8 @@ export default function ContentPage() {
       </div>
 
       {loading ? (
-        <div className="border border-border bg-white flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-          <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+        <div className="rounded-2xl border border-slate-200/80 bg-white flex items-center justify-center py-12 text-xs text-slate-500 gap-2 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
           <span>Loading content...</span>
         </div>
       ) : tab === "banners" ? (
@@ -514,9 +517,9 @@ export default function ContentPage() {
             </Button>
           </div>
 
-          <div className="border border-border bg-white divide-y divide-border">
+          <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
             {banners.length === 0 ? (
-              <div className="py-12 text-center text-sm text-muted-foreground">
+              <div className="py-12 text-center text-sm text-slate-500">
                 No banners configured yet.
               </div>
             ) : (
@@ -532,20 +535,20 @@ export default function ContentPage() {
                       <img
                         src={b.desktopImageUrl}
                         alt={b.title}
-                        className="h-16 w-28 shrink-0 border border-border object-cover bg-background"
+                        className="h-16 w-28 shrink-0 rounded-xl border border-slate-200 object-cover bg-slate-50"
                       />
                       <div className="space-y-1 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
-                          <strong className="text-sm">{b.title}</strong>
-                          <Badge variant="outline">
+                          <strong className="text-sm text-slate-900">{b.title}</strong>
+                          <Badge variant={b.isActive ? "success" : "secondary"}>
                             {b.isActive ? "ACTIVE" : "HIDDEN"}
                           </Badge>
                           <Badge variant="outline">Order #{b.sortOrder}</Badge>
                         </div>
                         {b.subtitle && (
-                          <p className="text-muted-foreground">{b.subtitle}</p>
+                          <p className="text-slate-500">{b.subtitle}</p>
                         )}
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-[11px] text-slate-500">
                           Link: {b.linkUrl}
                           {b.ctaLabel ? ` · CTA: ${b.ctaLabel}` : ""}
                           {b.pricePaisa !== null
@@ -592,13 +595,13 @@ export default function ContentPage() {
           </div>
         </div>
       ) : (
-        <div className="border border-border bg-white p-4 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div>
-              <h2 className="text-sm font-extrabold uppercase tracking-wider">
+              <h2 className="text-sm font-bold text-slate-900">
                 Homepage Section Order &amp; Visibility
               </h2>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-slate-500">
                 Reordering takes effect on Shop homepage after cache refresh
               </p>
             </div>
@@ -616,7 +619,7 @@ export default function ContentPage() {
             </Button>
           </div>
 
-          <div className="divide-y divide-border border border-border">
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
             {sections.map((sec, idx) => (
               <div
                 key={sec.key}

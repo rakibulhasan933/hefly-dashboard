@@ -78,16 +78,16 @@ export function ImageUploader({
   };
 
   return (
-    <div className="space-y-2 border border-border bg-background/40 p-3">
+    <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-bold uppercase tracking-wider">
+        <span className="text-xs font-bold text-slate-700">
           {label}
         </span>
 
         <div className="flex items-center gap-2">
           <label
             htmlFor={inputId}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 border border-primary bg-primary px-3 text-xs font-bold uppercase text-primary-foreground hover:bg-primary/90"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-indigo-600 px-3 text-xs font-semibold text-white shadow-2xs hover:bg-indigo-700"
           >
             {uploading ? (
               <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
@@ -141,9 +141,9 @@ export function ImageUploader({
           <img
             src={value}
             alt="Upload preview"
-            className="size-16 border border-border bg-white object-cover"
+            className="size-16 rounded-xl border border-slate-200 bg-white object-cover"
           />
-          <span className="truncate text-[11px] text-muted-foreground">
+          <span className="truncate text-[11px] text-slate-500">
             {value}
           </span>
         </div>

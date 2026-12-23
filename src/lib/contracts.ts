@@ -67,6 +67,7 @@ export type HomepageSectionKey = (typeof HOMEPAGE_SECTION_KEYS)[number];
 
 export const TRUST_ICON_KEYS = [
   "banknote",
+  "globe",
   "refresh_cw",
   "truck",
   "phone",
@@ -102,6 +103,20 @@ export interface GalleryConfig {
 
 export const COURIER_PROVIDERS = ["steadfast", "pathao", "redx"] as const;
 export type CourierProviderName = (typeof COURIER_PROVIDERS)[number];
+
+export const COURIER_ASSIGN_PROVIDERS = [
+  "steadfast_api",
+  "steadfast_manual",
+  "pathao",
+  "redx",
+  "paperfly",
+  "sundarban",
+  "manual",
+] as const;
+export type CourierAssignProvider = (typeof COURIER_ASSIGN_PROVIDERS)[number];
+
+export const COURIER_MODES = ["api", "manual"] as const;
+export type CourierMode = (typeof COURIER_MODES)[number];
 
 export const BLOCKLIST_TYPES = [
   "phone",
@@ -279,8 +294,13 @@ export interface AdminOrderRowDto {
   };
   campaignSource: Record<string, string | undefined> | null;
   courierProvider: string | null;
+  courierName: string | null;
+  courierMode: string | null;
   consignmentId: string | null;
   trackingCode: string | null;
+  courierTrackingCode: string | null;
+  courierNote: string | null;
+  dispatchedAt: string | null;
   codAmount: number;
   confirmationCalledAt: string | null;
   confirmationNote: string | null;
@@ -620,6 +640,17 @@ export interface AdminSettingsPayload {
     whatsappNumber: string;
     email: string;
     address: string;
+    businessHours?: string;
+    facebookUrl?: string;
+    instagramUrl?: string;
+    tiktokUrl?: string;
+    youtubeUrl?: string;
+    whatsappUrl?: string;
+    mapEnabled?: boolean;
+    mapTitle?: string;
+    mapAddressLabel?: string;
+    mapEmbedUrl?: string | null;
+    mapDirectionsUrl?: string | null;
   };
   inventory?: {
     defaultLowStockThreshold: number;
@@ -645,4 +676,197 @@ export interface AdminSettingsPayload {
       ordersCooldownSeconds: number;
     };
   };
+}
+
+export const ANALYTICS_RANGES = ["7d", "30d", "90d"] as const;
+export type AnalyticsRange = (typeof ANALYTICS_RANGES)[number];
+
+export interface AnalyticsKpiSummary {
+  grossOrdersCount: number;
+  grossOrderValuePaisa: number;
+  grossOrdersDeltaPct: number;
+  grossValueDeltaPct: number;
+  deliveredRevenuePaisa: number;
+  deliveredCount: number;
+  deliveredDeltaPct: number;
+  deliverySuccessRatePct: number;
+  pendingDispatchCount: number;
+  inCourierCount: number;
+  returnCancelRatePct: number;
+  returnCancelDeltaPct: number;
+  highRiskCount: number;
+  lowStockVariantsCount: number;
+  sparklines: {
+    orders: number[];
+    delivered: number[];
+    pending: number[];
+    returns: number[];
+  };
+}
+
+export interface AnalyticsDailySeriesPoint {
+  date: string;
+  label: string;
+  orderedAmountPaisa: number;
+  deliveredAmountPaisa: number;
+  returnedAmountPaisa: number;
+  orderCount: number;
+  deliveredCount: number;
+  returnedCount: number;
+}
+
+export interface AnalyticsPipelinePoint {
+  status: OrderStatus;
+  label: string;
+  count: number;
+  amountPaisa: number;
+}
+
+export interface AnalyticsCourierPoint {
+  courierName: string;
+  totalDispatched: number;
+  deliveredCount: number;
+  returnedCount: number;
+  failedCount: number;
+  inTransitCount: number;
+  successRatePct: number;
+  codCollectedPaisa: number;
+}
+
+export interface AnalyticsCityPoint {
+  city: string;
+  zone: DeliveryZone;
+  orderCount: number;
+  revenuePaisa: number;
+  deliveredCount: number;
+  returnedCount: number;
+  returnRatePct: number;
+}
+
+export interface AnalyticsSizeVelocityPoint {
+  size: string;
+  unitsSold: number;
+  revenuePaisa: number;
+  currentStock: number;
+}
+
+export interface AnalyticsCategoryVelocityPoint {
+  categoryId: string;
+  categoryName: string;
+  unitsSold: number;
+  revenuePaisa: number;
+  orderCount: number;
+}
+
+export interface AnalyticsLowStockRunwayItem {
+  variantId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  size: string;
+  colour: string;
+  currentStock: number;
+  lowStockThreshold: number;
+  soldInWindow: number;
+  avgDailySales: number;
+  daysLeft: number | null;
+}
+
+export interface AnalyticsCampaignPoint {
+  source: string;
+  orders: number;
+  deliveredCount: number;
+  deliveredRevenuePaisa: number;
+  totalRevenuePaisa: number;
+  deliveryRatePct: number;
+}
+
+export interface AdminAnalyticsOverviewDto {
+  range: AnalyticsRange;
+  from: string;
+  to: string;
+  kpis: AnalyticsKpiSummary;
+  dailySeries: AnalyticsDailySeriesPoint[];
+  pipeline: AnalyticsPipelinePoint[];
+  couriers: AnalyticsCourierPoint[];
+  cities: AnalyticsCityPoint[];
+  dhakaVsOutside: {
+    insideDhakaOrders: number;
+    outsideDhakaOrders: number;
+    insideDhakaRevenuePaisa: number;
+    outsideDhakaRevenuePaisa: number;
+  };
+  sizes: AnalyticsSizeVelocityPoint[];
+  categories: AnalyticsCategoryVelocityPoint[];
+  lowStockRunway: AnalyticsLowStockRunwayItem[];
+  campaigns: AnalyticsCampaignPoint[];
+}
+
+export type OrderRiskLevel = "LOW" | "MEDIUM" | "HIGH";
+
+export interface AdminOrderRiskDto {
+  orderId: string;
+  orderNumber: string;
+  score: number;
+  level: OrderRiskLevel;
+  reasons: string[];
+  aiTip: string | null;
+  aiPowered: boolean;
+  computedAt: string;
+}
+
+export interface AdminAiBriefingDto {
+  headline: string;
+  highlights: string[];
+  warnings: string[];
+  recommendedActions: string[];
+  aiPowered: boolean;
+  generatedAt: string;
+  cached: boolean;
+  metrics: {
+    orders24h: number;
+    revenue24hPaisa: number;
+    orders7d: number;
+    revenue7dPaisa: number;
+    pendingDispatch: number;
+    highRiskPending: number;
+    lowStockCount: number;
+    returnRate7dPct: number;
+    topCity: string | null;
+  };
+}
+
+export interface AdminAiRestockItemDto {
+  variantId: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  size: string;
+  colour: string;
+  currentStock: number;
+  lowStockThreshold: number;
+  sold30d: number;
+  avgDailySales: number;
+  daysLeft: number | null;
+  recommendedReorderQty: number;
+  priority: "URGENT" | "SOON" | "WATCH";
+  reason: string;
+}
+
+export interface AdminAiRestockDto {
+  aiPowered: boolean;
+  generatedAt: string;
+  summary: string;
+  items: AdminAiRestockItemDto[];
+}
+
+export interface AdminAiProductCopyDto {
+  description: string;
+  highlights: string[];
+  seoTitle: string;
+  seoDescription: string;
+  facebookAdEn: string;
+  instagramAdEn: string;
+  facebookAdBn?: string;
+  aiPowered: boolean;
 }

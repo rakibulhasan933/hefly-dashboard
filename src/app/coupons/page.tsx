@@ -283,10 +283,13 @@ function CouponsContent() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Promotions
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Coupons
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {coupons.length} promo codes · Validated server-side at checkout
           </p>
         </div>
@@ -296,7 +299,7 @@ function CouponsContent() {
         </Button>
       </div>
 
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
             <Loader2 className="size-4 animate-spin" strokeWidth={2} />

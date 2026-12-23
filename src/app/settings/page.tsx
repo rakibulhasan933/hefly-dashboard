@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { Loader2, MapPin, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
@@ -31,28 +31,116 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
-const storeSettingsSchema = z.object({
-  insideDhakaTaka: z.coerce.number().int().min(0),
-  outsideDhakaTaka: z.coerce.number().int().min(0),
-  freeDeliveryThresholdTaka: z.string().optional(),
-  codEnabled: z.boolean(),
-  bkashManualEnabled: z.boolean(),
-  bkashNumber: z.string().trim().min(1, "bKash number is required").max(60),
-  bkashInstructions: z
-    .string()
-    .trim()
-    .min(1, "bKash instructions required")
-    .max(500),
-  defaultProvider: z.enum(COURIER_PROVIDERS),
-  steadfastBaseUrl: z.string().trim().url("Enter a valid URL"),
-  brandName: z.string().trim().min(1, "Brand name is required").max(80),
-  hotline: z.string().trim().min(1, "Hotline is required").max(60),
-  whatsappNumber: z.string().trim().min(1, "WhatsApp is required").max(40),
-  email: z.string().trim().email("Enter a valid email"),
-  address: z.string().trim().min(1, "Address is required").max(300),
-  defaultLowStockThreshold: z.coerce.number().int().min(0).max(500),
-  aiAssistantEnabled: z.boolean(),
-});
+const optionalSocialUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (v) => v === "" || /^https?:\/\/.+/i.test(v),
+    "Enter a valid http(s) URL or leave blank",
+  );
+
+function parseGoogleMapsEmbedClient(raw: string): string | null {
+  let candidate = raw.trim();
+  if (!candidate) return null;
+  if (/<iframe/i.test(candidate)) {
+    const match = candidate.match(/\bsrc\s*=\s*(?:"([^"]+)"|'([^']+)')/i);
+    if (!match) return null;
+    candidate = (match[1] || match[2] || "").trim();
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:") return null;
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    const ok =
+      (host === "www.google.com" && path.startsWith("/maps/embed")) ||
+      (host === "maps.google.com" && path.startsWith("/maps"));
+    return ok ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function isValidGoogleMapsDirectionsClient(raw: string): boolean {
+  const candidate = raw.trim();
+  if (!candidate) return true;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:") return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === "www.google.com" ||
+      host === "maps.google.com" ||
+      host === "google.com" ||
+      host === "maps.app.goo.gl"
+    );
+  } catch {
+    return false;
+  }
+}
+
+const storeSettingsSchema = z
+  .object({
+    insideDhakaTaka: z.coerce.number().int().min(0),
+    outsideDhakaTaka: z.coerce.number().int().min(0),
+    freeDeliveryThresholdTaka: z.string().optional(),
+    codEnabled: z.boolean(),
+    bkashManualEnabled: z.boolean(),
+    bkashNumber: z.string().trim().min(1, "bKash number is required").max(60),
+    bkashInstructions: z
+      .string()
+      .trim()
+      .min(1, "bKash instructions required")
+      .max(500),
+    defaultProvider: z.enum(COURIER_PROVIDERS),
+    steadfastBaseUrl: z.string().trim().url("Enter a valid URL"),
+    brandName: z.string().trim().min(1, "Brand name is required").max(80),
+    hotline: z.string().trim().min(1, "Hotline is required").max(60),
+    whatsappNumber: z.string().trim().min(1, "WhatsApp is required").max(40),
+    email: z.string().trim().email("Enter a valid email"),
+    address: z.string().trim().min(1, "Address is required").max(300),
+    businessHours: z.string().trim().max(120),
+    facebookUrl: optionalSocialUrl,
+    instagramUrl: optionalSocialUrl,
+    tiktokUrl: optionalSocialUrl,
+    youtubeUrl: optionalSocialUrl,
+    whatsappUrl: optionalSocialUrl,
+    mapEnabled: z.boolean(),
+    mapTitle: z.string().trim().max(80),
+    mapAddressLabel: z.string().trim().max(240),
+    mapEmbedUrl: z.string().trim().max(2000),
+    mapDirectionsUrl: z.string().trim().max(500),
+    defaultLowStockThreshold: z.coerce.number().int().min(0).max(500),
+    aiAssistantEnabled: z.boolean(),
+  })
+  .superRefine((val, ctx) => {
+    const rawEmbed = val.mapEmbedUrl.trim();
+    const parsedEmbed = rawEmbed ? parseGoogleMapsEmbedClient(rawEmbed) : null;
+    if (rawEmbed && !parsedEmbed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mapEmbedUrl"],
+        message:
+          "Enter a valid HTTPS Google Maps embed URL or <iframe> code (www.google.com/maps/embed).",
+      });
+    }
+    if (val.mapEnabled && !parsedEmbed) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mapEmbedUrl"],
+        message:
+          "A valid HTTPS Google Maps embed URL is required when Show Map on Storefront is enabled.",
+      });
+    }
+    if (!isValidGoogleMapsDirectionsClient(val.mapDirectionsUrl)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["mapDirectionsUrl"],
+        message: "Enter a valid HTTPS Google Maps directions link.",
+      });
+    }
+  });
 
 type StoreSettingsForm = z.infer<typeof storeSettingsSchema>;
 
@@ -127,11 +215,22 @@ export default function SettingsPage() {
       bkashInstructions: "Send Money to our bKash Personal number.",
       defaultProvider: "steadfast",
       steadfastBaseUrl: "https://portal.packzy.com/api/v1",
-      brandName: "Hefly",
-      hotline: "+8801700000000",
+      brandName: "HeFly",
+      hotline: "+8809612-345678",
       whatsappNumber: "+8801700000000",
-      email: "support@hefly.example",
+      email: "support@hefly.shop",
       address: "Dhaka, Bangladesh",
+      businessHours: "Daily, 10:00 AM – 10:00 PM",
+      facebookUrl: "",
+      instagramUrl: "",
+      tiktokUrl: "",
+      youtubeUrl: "",
+      whatsappUrl: "",
+      mapEnabled: false,
+      mapTitle: "Visit HeFly",
+      mapAddressLabel: "",
+      mapEmbedUrl: "",
+      mapDirectionsUrl: "",
       defaultLowStockThreshold: 5,
       aiAssistantEnabled: true,
     },
@@ -191,11 +290,22 @@ export default function SettingsPage() {
         defaultProvider: cr?.defaultProvider ?? "steadfast",
         steadfastBaseUrl:
           cr?.steadfastBaseUrl ?? "https://portal.packzy.com/api/v1",
-        brandName: sc?.brandName ?? "Hefly",
-        hotline: sc?.hotline ?? "+8801700000000",
+        brandName: sc?.brandName ?? "HeFly",
+        hotline: sc?.hotline ?? "+8809612-345678",
         whatsappNumber: sc?.whatsappNumber ?? "+8801700000000",
-        email: sc?.email ?? "support@hefly.example",
+        email: sc?.email ?? "support@hefly.shop",
         address: sc?.address ?? "Dhaka, Bangladesh",
+        businessHours: sc?.businessHours ?? "Daily, 10:00 AM – 10:00 PM",
+        facebookUrl: sc?.facebookUrl ?? "",
+        instagramUrl: sc?.instagramUrl ?? "",
+        tiktokUrl: sc?.tiktokUrl ?? "",
+        youtubeUrl: sc?.youtubeUrl ?? "",
+        whatsappUrl: sc?.whatsappUrl ?? "",
+        mapEnabled: sc?.mapEnabled ?? false,
+        mapTitle: sc?.mapTitle ?? "Visit HeFly",
+        mapAddressLabel: sc?.mapAddressLabel ?? "",
+        mapEmbedUrl: sc?.mapEmbedUrl ?? "",
+        mapDirectionsUrl: sc?.mapDirectionsUrl ?? "",
         defaultLowStockThreshold: inv?.defaultLowStockThreshold ?? 5,
         aiAssistantEnabled: ai?.enabled ?? true,
       });
@@ -286,6 +396,19 @@ export default function SettingsPage() {
             whatsappNumber: values.whatsappNumber,
             email: values.email,
             address: values.address,
+            businessHours: values.businessHours,
+            facebookUrl: values.facebookUrl,
+            instagramUrl: values.instagramUrl,
+            tiktokUrl: values.tiktokUrl,
+            youtubeUrl: values.youtubeUrl,
+            whatsappUrl: values.whatsappUrl,
+            mapEnabled: values.mapEnabled,
+            mapTitle: values.mapTitle.trim() || "Visit HeFly",
+            mapAddressLabel: values.mapAddressLabel.trim(),
+            mapEmbedUrl: values.mapEmbedUrl.trim()
+              ? parseGoogleMapsEmbedClient(values.mapEmbedUrl)
+              : null,
+            mapDirectionsUrl: values.mapDirectionsUrl.trim() || null,
           },
           inventory: {
             defaultLowStockThreshold: values.defaultLowStockThreshold,
@@ -395,10 +518,13 @@ export default function SettingsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Configuration
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Settings &amp; Order Protection
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Delivery charges, COD/bKash config, anti-fake-order rules &amp;
             blocklist
           </p>
@@ -430,8 +556,8 @@ export default function SettingsPage() {
       </div>
 
       {loading ? (
-        <div className="border border-border bg-white flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-          <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+        <div className="rounded-2xl border border-slate-200/80 bg-white flex items-center justify-center py-12 text-xs text-slate-500 gap-2 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
           <span>Loading settings...</span>
         </div>
       ) : tab === "store" ? (
@@ -441,8 +567,8 @@ export default function SettingsPage() {
         >
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Delivery & Inventory */}
-            <section className="border border-border bg-white p-5 space-y-4">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+              <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
                 Delivery &amp; Inventory
               </h2>
               <div className="grid grid-cols-2 gap-3">
@@ -528,8 +654,8 @@ export default function SettingsPage() {
             </section>
 
             {/* Payments */}
-            <section className="border border-border bg-white p-5 space-y-4">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+              <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
                 Phase 1 Payment Methods
               </h2>
               <div className="space-y-2">
@@ -581,11 +707,12 @@ export default function SettingsPage() {
             </section>
           </div>
 
-          {/* Shop Contact */}
-          <section className="border border-border bg-white p-5 space-y-4">
-            <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
-              Shop Contact &amp; Storefront Footer
+          {/* Store & Social Contact */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-5">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
+              Store &amp; Social Contact
             </h2>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <Label htmlFor="st-brand">Brand Name</Label>
@@ -596,19 +723,11 @@ export default function SettingsPage() {
                 />
               </div>
               <div>
-                <Label htmlFor="st-hotline">Hotline</Label>
+                <Label htmlFor="st-hotline">Customer Hotline Phone</Label>
                 <Input
                   id="st-hotline"
                   className="mt-1.5"
                   {...storeForm.register("hotline")}
-                />
-              </div>
-              <div>
-                <Label htmlFor="st-wa">WhatsApp Number</Label>
-                <Input
-                  id="st-wa"
-                  className="mt-1.5"
-                  {...storeForm.register("whatsappNumber")}
                 />
               </div>
               <div>
@@ -620,15 +739,253 @@ export default function SettingsPage() {
                   {...storeForm.register("email")}
                 />
               </div>
+              <div>
+                <Label htmlFor="st-hours">Business Hours</Label>
+                <Input
+                  id="st-hours"
+                  placeholder="Daily, 10:00 AM – 10:00 PM"
+                  className="mt-1.5"
+                  {...storeForm.register("businessHours")}
+                />
+              </div>
             </div>
+
             <div>
-              <Label htmlFor="st-addr">Store Address</Label>
+              <Label htmlFor="st-addr">Store / Office Address</Label>
               <Input
                 id="st-addr"
                 className="mt-1.5"
                 {...storeForm.register("address")}
               />
             </div>
+
+            <div className="border-t border-border pt-4 space-y-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider">
+                Social Media Links
+              </h3>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div>
+                  <Label htmlFor="st-fb">Facebook URL</Label>
+                  <Input
+                    id="st-fb"
+                    placeholder="https://facebook.com/..."
+                    className="mt-1.5"
+                    {...storeForm.register("facebookUrl")}
+                  />
+                  {storeForm.formState.errors.facebookUrl && (
+                    <p className="mt-1 text-xs text-destructive">
+                      {storeForm.formState.errors.facebookUrl.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="st-ig">Instagram URL</Label>
+                  <Input
+                    id="st-ig"
+                    placeholder="https://instagram.com/..."
+                    className="mt-1.5"
+                    {...storeForm.register("instagramUrl")}
+                  />
+                  {storeForm.formState.errors.instagramUrl && (
+                    <p className="mt-1 text-xs text-destructive">
+                      {storeForm.formState.errors.instagramUrl.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="st-tt">TikTok URL</Label>
+                  <Input
+                    id="st-tt"
+                    placeholder="https://tiktok.com/@..."
+                    className="mt-1.5"
+                    {...storeForm.register("tiktokUrl")}
+                  />
+                  {storeForm.formState.errors.tiktokUrl && (
+                    <p className="mt-1 text-xs text-destructive">
+                      {storeForm.formState.errors.tiktokUrl.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="st-yt">YouTube URL</Label>
+                  <Input
+                    id="st-yt"
+                    placeholder="https://youtube.com/@..."
+                    className="mt-1.5"
+                    {...storeForm.register("youtubeUrl")}
+                  />
+                  {storeForm.formState.errors.youtubeUrl && (
+                    <p className="mt-1 text-xs text-destructive">
+                      {storeForm.formState.errors.youtubeUrl.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <Label htmlFor="st-wa">WhatsApp Number</Label>
+                  <Input
+                    id="st-wa"
+                    placeholder="+8801700000000"
+                    className="mt-1.5"
+                    {...storeForm.register("whatsappNumber")}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="st-wa-url">WhatsApp Link URL (Optional)</Label>
+                  <Input
+                    id="st-wa-url"
+                    placeholder="https://wa.me/88017..."
+                    className="mt-1.5"
+                    {...storeForm.register("whatsappUrl")}
+                  />
+                  {storeForm.formState.errors.whatsappUrl && (
+                    <p className="mt-1 text-xs text-destructive">
+                      {storeForm.formState.errors.whatsappUrl.message}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* Location & Google Maps */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex size-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <MapPin className="size-4" strokeWidth={2} />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Location &amp; Google Maps
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Controls the compact store map in Storefront Footer &amp; Contact page
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Badge
+                  variant={storeForm.watch("mapEnabled") ? "success" : "secondary"}
+                >
+                  {storeForm.watch("mapEnabled") ? "Visible" : "Hidden"}
+                </Badge>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    storeForm.setValue("mapEnabled", false);
+                    storeForm.setValue("mapEmbedUrl", "");
+                    storeForm.setValue("mapDirectionsUrl", "");
+                    storeForm.setValue("mapAddressLabel", "");
+                  }}
+                >
+                  Clear Map
+                </Button>
+              </div>
+            </div>
+
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-bold uppercase text-slate-700">
+              <Checkbox
+                checked={storeForm.watch("mapEnabled")}
+                onCheckedChange={(c) =>
+                  storeForm.setValue("mapEnabled", Boolean(c))
+                }
+              />
+              <span>Show Map on Storefront</span>
+            </label>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="st-map-title">Location Title</Label>
+                <Input
+                  id="st-map-title"
+                  placeholder="Visit HeFly"
+                  className="mt-1.5"
+                  {...storeForm.register("mapTitle")}
+                />
+              </div>
+              <div>
+                <Label htmlFor="st-map-addr">Display Address Label</Label>
+                <Input
+                  id="st-map-addr"
+                  placeholder="Banani, Road 11, Dhaka 1213"
+                  className="mt-1.5"
+                  {...storeForm.register("mapAddressLabel")}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="st-map-embed">
+                  Google Maps Embed Code or URL
+                </Label>
+                <Textarea
+                  id="st-map-embed"
+                  rows={3}
+                  placeholder='Paste Google Maps <iframe> snippet or https://www.google.com/maps/embed?pb=...'
+                  className="mt-1.5"
+                  value={storeForm.watch("mapEmbedUrl")}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    const extracted = parseGoogleMapsEmbedClient(raw);
+                    storeForm.setValue(
+                      "mapEmbedUrl",
+                      extracted && /<iframe/i.test(raw) ? extracted : raw,
+                      { shouldValidate: true },
+                    );
+                  }}
+                />
+                {storeForm.formState.errors.mapEmbedUrl && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {storeForm.formState.errors.mapEmbedUrl.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <Label htmlFor="st-map-dir">
+                  Directions Link (Optional)
+                </Label>
+                <Input
+                  id="st-map-dir"
+                  placeholder="https://maps.google.com/?q=..."
+                  className="mt-1.5"
+                  {...storeForm.register("mapDirectionsUrl")}
+                />
+                {storeForm.formState.errors.mapDirectionsUrl && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {storeForm.formState.errors.mapDirectionsUrl.message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {(() => {
+              const previewUrl = parseGoogleMapsEmbedClient(
+                storeForm.watch("mapEmbedUrl") || "",
+              );
+              if (!previewUrl) return null;
+              return (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-600">
+                    Live Map Preview
+                  </p>
+                  <div className="h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                    <iframe
+                      src={previewUrl}
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                      title={storeForm.watch("mapTitle") || "Map Preview"}
+                      className="h-full w-full border-0"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end">
               <Button type="submit" disabled={savingStore}>
@@ -645,11 +1002,11 @@ export default function SettingsPage() {
       ) : tab === "protection" ? (
         <form
           onSubmit={protectionForm.handleSubmit(saveProtection)}
-          className="border border-border bg-white p-5 space-y-5"
+          className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-5"
         >
-          <div className="flex items-center gap-2 border-b border-border pb-2">
-            <ShieldAlert className="size-4" strokeWidth={1.9} />
-            <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
+            <ShieldAlert className="size-4 text-rose-600" strokeWidth={2} />
+            <h2 className="text-sm font-bold text-slate-900">
               Anti-Fake-Order &amp; Abuse Protection (§13)
             </h2>
           </div>
@@ -769,9 +1126,9 @@ export default function SettingsPage() {
           {/* Add Blocklist Entry */}
           <form
             onSubmit={blockForm.handleSubmit(addBlocklistEntry)}
-            className="lg:col-span-4 border border-border bg-white p-4 space-y-3 self-start"
+            className="lg:col-span-4 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 self-start"
           >
-            <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
               Add Blocklist Entry
             </h2>
 
@@ -855,9 +1212,9 @@ export default function SettingsPage() {
           </form>
 
           {/* List */}
-          <div className="lg:col-span-8 border border-border bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <div className="lg:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-slate-900">
                 Blocked Entries ({blMeta.total})
               </h2>
               <div className="w-44">

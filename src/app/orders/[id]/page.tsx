@@ -6,18 +6,27 @@ import { useParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Copy,
   Loader2,
   MessageCircle,
   Phone,
   Printer,
   ShieldAlert,
   ShieldBan,
+  Sparkles,
   Truck,
 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { CourierAssignModal } from "@/components/admin/courier-assign-modal";
+import {
+  OrderStatusPill,
+  PaymentStatusPill,
+  RiskScorePill,
+} from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -42,8 +51,10 @@ import {
   formatBdtPaisa,
   ORDER_STATUSES,
   type AdminOrderDetailDto,
+  type AdminOrderRiskDto,
   type OrderStatus,
 } from "@/lib/contracts";
+import { cn } from "@/lib/utils";
 
 const confirmCallFormSchema = z.object({
   note: z.string().trim().min(2, "Enter confirmation call notes").max(500),
@@ -68,13 +79,16 @@ export default function AdminOrderDetailPage() {
   const orderId = params.id;
 
   const [order, setOrder] = React.useState<AdminOrderDetailDto | null>(null);
+  const [risk, setRisk] = React.useState<AdminOrderRiskDto | null>(null);
+  const [aiTipLoading, setAiTipLoading] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
 
   const [nextStatus, setNextStatus] = React.useState<OrderStatus>("pending");
   const [statusNote, setStatusNote] = React.useState("");
   const [updatingStatus, setUpdatingStatus] = React.useState(false);
 
-  const [bookingCourier, setBookingCourier] = React.useState(false);
+  const [courierModalOpen, setCourierModalOpen] = React.useState(false);
+  const [copiedTracking, setCopiedTracking] = React.useState(false);
   const [bkashBusy, setBkashBusy] = React.useState(false);
   const [fakeOpen, setFakeOpen] = React.useState(false);
 
@@ -91,11 +105,15 @@ export default function AdminOrderDetailPage() {
   const loadOrder = React.useCallback(async () => {
     setLoading(true);
     try {
-      const data = await adminApiFetch<AdminOrderDetailDto>(
-        `/orders/${orderId}`,
-      );
+      const [data, riskRes] = await Promise.all([
+        adminApiFetch<AdminOrderDetailDto>(`/orders/${orderId}`),
+        adminApiFetch<AdminOrderRiskDto>(`/ai/order-risk/${orderId}`).catch(
+          () => null,
+        ),
+      ]);
       setOrder(data);
       setNextStatus(data.status);
+      if (riskRes) setRisk(riskRes);
     } catch (err) {
       const msg =
         err instanceof AdminApiError ? err.message : "Could not load order.";
@@ -108,6 +126,26 @@ export default function AdminOrderDetailPage() {
   React.useEffect(() => {
     void loadOrder();
   }, [loadOrder]);
+
+  const handleAnalyzeRiskTip = async () => {
+    setAiTipLoading(true);
+    try {
+      const updatedRisk = await adminApiFetch<AdminOrderRiskDto>(
+        `/ai/order-risk/${orderId}`,
+        { method: "POST" },
+      );
+      setRisk(updatedRisk);
+      toast.success("Verification tip generated.");
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Could not generate AI risk tip.",
+      );
+    } finally {
+      setAiTipLoading(false);
+    }
+  };
 
   const onConfirmCall = async (values: ConfirmCallValues) => {
     try {
@@ -189,24 +227,14 @@ export default function AdminOrderDetailPage() {
     }
   };
 
-  const handleBookCourier = async () => {
-    setBookingCourier(true);
+  const handleCopyTracking = async (code: string) => {
     try {
-      const updated = await adminApiFetch<AdminOrderDetailDto>(
-        `/orders/${orderId}/book-courier`,
-        { method: "POST" },
-      );
-      setOrder(updated);
-      setNextStatus(updated.status);
-      toast.success("Courier booked and order marked shipped.");
-    } catch (err) {
-      const msg =
-        err instanceof AdminApiError
-          ? err.message
-          : "Could not book courier.";
-      toast.error(msg);
-    } finally {
-      setBookingCourier(false);
+      await navigator.clipboard.writeText(code);
+      setCopiedTracking(true);
+      toast.success("Tracking ID copied");
+      window.setTimeout(() => setCopiedTracking(false), 1800);
+    } catch {
+      toast.error("Could not copy tracking ID.");
     }
   };
 
@@ -234,8 +262,8 @@ export default function AdminOrderDetailPage() {
 
   if (loading || !order) {
     return (
-      <div className="flex items-center gap-2 border border-border bg-white p-6 text-sm">
-        <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+      <div className="flex items-center gap-2 rounded-2xl border border-slate-200/80 bg-white p-6 text-sm shadow-sm">
+        <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
         <span>Loading order...</span>
       </div>
     );
@@ -245,33 +273,33 @@ export default function AdminOrderDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/orders"
-            className="inline-flex size-9 items-center justify-center border border-border bg-white hover:bg-muted"
+            className="inline-flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-slate-50"
             aria-label="Back to orders"
           >
             <ArrowLeft className="size-4" strokeWidth={1.9} />
           </Link>
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-black uppercase tracking-tight">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
                 {order.orderNumber}
               </h1>
-              <Badge variant="outline">{order.status.replace("_", " ")}</Badge>
-              {order.needsReview && !order.confirmationCalledAt && (
-                <Badge variant="destructive">
-                  Needs Review ({order.riskScore})
-                </Badge>
-              )}
+              <OrderStatusPill status={order.status} />
+              <RiskScorePill
+                score={risk?.score ?? order.riskScore}
+                level={risk?.level}
+                needsReview={order.needsReview}
+              />
               {order.needsReview && order.confirmationCalledAt && (
-                <Badge variant="outline">
-                  Review Cleared ({order.riskScore})
+                <Badge variant="success">
+                  Review Cleared
                 </Badge>
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-slate-500 mt-0.5">
               Placed {new Date(order.createdAt).toLocaleString("en-GB")}
             </p>
           </div>
@@ -280,7 +308,7 @@ export default function AdminOrderDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <a
             href={`tel:${order.phoneNormalized}`}
-            className="inline-flex h-9 items-center gap-1.5 border border-border bg-white px-3 text-xs font-bold uppercase hover:bg-muted"
+            className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50"
           >
             <Phone className="size-3.5" strokeWidth={1.9} />
             <span>Call</span>
@@ -293,7 +321,7 @@ export default function AdminOrderDetailPage() {
               )}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 border border-border bg-white px-3 text-xs font-bold uppercase hover:bg-muted"
+              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
             >
               <MessageCircle className="size-3.5" strokeWidth={1.9} />
               <span>WhatsApp</span>
@@ -324,17 +352,17 @@ export default function AdminOrderDetailPage() {
 
       {/* Needs Review Warning */}
       {order.needsReview && !order.confirmationCalledAt && (
-        <div className="no-print flex items-start gap-3 border border-destructive bg-white p-4 text-xs">
+        <div className="no-print flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50/80 p-4 text-xs">
           <ShieldAlert
-            className="mt-0.5 size-4 shrink-0 text-destructive"
+            className="mt-0.5 size-4 shrink-0 text-rose-600"
             strokeWidth={2}
           />
           <div>
-            <p className="font-extrabold uppercase text-destructive">
+            <p className="font-bold text-rose-800">
               Confirmation Call Required Before Confirm / Courier
             </p>
-            <p className="mt-1 text-muted-foreground">
-              Risk Score: <strong>{order.riskScore}</strong> · Flags:{" "}
+            <p className="mt-1 text-rose-700/90">
+              Risk Score: <strong>{risk?.score ?? order.riskScore}/100</strong> · Flags:{" "}
               {order.riskFlags.length > 0
                 ? order.riskFlags.join(", ")
                 : "manual review"}
@@ -344,21 +372,79 @@ export default function AdminOrderDetailPage() {
         </div>
       )}
 
+      {/* AI COD Risk Assessment Card */}
+      {risk && (
+        <section className="no-print rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <RiskScorePill score={risk.score} level={risk.level} />
+              <h2 className="text-sm font-bold text-slate-900">
+                COD Fake &amp; Fraud Risk Analysis
+              </h2>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={aiTipLoading}
+              onClick={handleAnalyzeRiskTip}
+            >
+              {aiTipLoading ? (
+                <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Sparkles className="size-3.5 text-indigo-600" strokeWidth={2} />
+              )}
+              <span>{risk.aiTip ? "Refresh AI Tip" : "Get AI Verification Tip"}</span>
+            </Button>
+          </div>
+
+          <ul className="flex flex-wrap gap-2 text-xs">
+            {risk.reasons.map((reason, idx) => (
+              <li
+                key={idx}
+                className={cn(
+                  "rounded-full border px-3 py-1 font-medium",
+                  risk.level === "HIGH"
+                    ? "border-rose-200 bg-rose-50/70 text-rose-700"
+                    : risk.level === "MEDIUM"
+                      ? "border-amber-200 bg-amber-50/70 text-amber-700"
+                      : "border-emerald-200 bg-emerald-50/70 text-emerald-700",
+                )}
+              >
+                {reason}
+              </li>
+            ))}
+          </ul>
+
+          {risk.aiTip && (
+            <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/60 p-3 text-xs text-indigo-900 flex items-start gap-2">
+              <Sparkles className="size-4 shrink-0 text-indigo-600 mt-0.5" strokeWidth={2} />
+              <div>
+                <span className="font-bold">
+                  {risk.aiPowered ? "AI Verification Tip: " : "Verification Tip: "}
+                </span>
+                <span>{risk.aiTip}</span>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Items + Shipping + Timeline */}
         <div className="xl:col-span-7 space-y-6">
-          {/* Items & Totals (Printable Invoice Section) */}
-          <section className="border border-border bg-white p-5 space-y-4">
-            <div className="flex items-center justify-between border-b border-border pb-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider">
+          {/* Items & Totals */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-bold text-slate-900">
                 Order Items ({order.items.length})
               </h2>
-              <span className="text-xs font-bold uppercase text-muted-foreground">
+              <Badge variant="secondary" className="capitalize">
                 {order.deliveryZone.replace("_", " ")}
-              </span>
+              </Badge>
             </div>
 
-            <ul className="divide-y divide-border">
+            <ul className="divide-y divide-slate-100">
               {order.items.map((item) => (
                 <li key={item.id} className="flex items-center gap-3 py-3">
                   {item.imageUrlSnapshot && (
@@ -366,39 +452,41 @@ export default function AdminOrderDetailPage() {
                     <img
                       src={item.imageUrlSnapshot}
                       alt={item.nameSnapshot}
-                      className="size-14 border border-border object-cover"
+                      className="size-14 rounded-xl border border-slate-200 object-cover"
                     />
                   )}
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm">{item.nameSnapshot}</p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="font-bold text-sm text-slate-900">
+                      {item.nameSnapshot}
+                    </p>
+                    <p className="text-xs text-slate-500">
                       Size {item.size} · {item.colour} · Qty {item.qty} ×{" "}
                       {formatBdtPaisa(item.unitPrice)}
                     </p>
                   </div>
-                  <span className="font-black text-sm tabular-nums">
+                  <span className="font-bold text-sm text-slate-900 tabular-nums">
                     {formatBdtPaisa(item.lineTotal)}
                   </span>
                 </li>
               ))}
             </ul>
 
-            <div className="space-y-1.5 border-t border-border pt-3 text-sm tabular-nums">
+            <div className="space-y-1.5 border-t border-slate-100 pt-3 text-sm tabular-nums">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span>{formatBdtPaisa(order.subtotal)}</span>
+                <span className="text-slate-500">Subtotal</span>
+                <span className="text-slate-900">{formatBdtPaisa(order.subtotal)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Delivery</span>
-                <span>{formatBdtPaisa(order.deliveryCharge)}</span>
+                <span className="text-slate-500">Delivery</span>
+                <span className="text-slate-900">{formatBdtPaisa(order.deliveryCharge)}</span>
               </div>
               {order.discountTotal > 0 && (
-                <div className="flex justify-between text-success">
+                <div className="flex justify-between text-emerald-700 font-medium">
                   <span>Discount</span>
                   <span>-{formatBdtPaisa(order.discountTotal)}</span>
                 </div>
               )}
-              <div className="flex justify-between border-t border-border pt-2 text-base font-black">
+              <div className="flex justify-between border-t border-slate-100 pt-2 text-base font-extrabold text-slate-900">
                 <span>Grand Total (COD: {formatBdtPaisa(order.codAmount)})</span>
                 <span>{formatBdtPaisa(order.grandTotal)}</span>
               </div>
@@ -407,22 +495,22 @@ export default function AdminOrderDetailPage() {
 
           {/* Shipping & Campaign Source */}
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="border border-border bg-white p-4 space-y-1.5 text-xs">
-              <h3 className="font-extrabold uppercase tracking-wider text-muted-foreground">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm space-y-1.5 text-xs">
+              <h3 className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
                 Shipping Snapshot
               </h3>
-              <p className="text-sm font-bold">
+              <p className="text-sm font-bold text-slate-900">
                 {order.shippingSnapshot.recipientName}
               </p>
-              <p className="font-semibold tabular-nums">
+              <p className="font-semibold text-slate-700 tabular-nums">
                 {order.phoneNormalized}
               </p>
-              <p className="text-muted-foreground">
+              <p className="text-slate-500">
                 {order.shippingSnapshot.addressLine},{" "}
                 {order.shippingSnapshot.area}, {order.shippingSnapshot.district}
               </p>
               {order.confirmationCalledAt && (
-                <p className="pt-2 text-success font-semibold">
+                <p className="pt-2 text-emerald-700 font-semibold">
                   Call logged:{" "}
                   {new Date(order.confirmationCalledAt).toLocaleString("en-GB")}
                   {order.confirmationNote ? ` — "${order.confirmationNote}"` : ""}
@@ -430,26 +518,29 @@ export default function AdminOrderDetailPage() {
               )}
             </div>
 
-            <div className="border border-border bg-white p-4 space-y-1.5 text-xs">
-              <h3 className="font-extrabold uppercase tracking-wider text-muted-foreground">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm space-y-2 text-xs">
+              <h3 className="font-bold uppercase tracking-wider text-slate-400 text-[11px]">
                 Payment &amp; Attribution
               </h3>
-              <p>
-                <strong>Method:</strong>{" "}
-                {order.paymentMethod === "bkash_manual"
-                  ? "bKash Manual"
-                  : "Cash on Delivery"}
-              </p>
-              <p>
-                <strong>Status:</strong> {order.paymentStatus}
-              </p>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Method</span>
+                <strong className="text-slate-900">
+                  {order.paymentMethod === "bkash_manual"
+                    ? "bKash Manual"
+                    : "Cash on Delivery"}
+                </strong>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500">Payment</span>
+                <PaymentStatusPill status={order.paymentStatus} />
+              </div>
               {order.bkashTxnId && (
                 <p>
                   <strong>bKash Txn ID:</strong> {order.bkashTxnId}
                 </p>
               )}
               {order.campaignSource && (
-                <p className="pt-1 text-muted-foreground">
+                <p className="pt-1 text-slate-500">
                   <strong>Campaign:</strong>{" "}
                   {Object.entries(order.campaignSource)
                     .filter(([, v]) => Boolean(v))
@@ -461,20 +552,20 @@ export default function AdminOrderDetailPage() {
           </section>
 
           {/* Status History */}
-          <section className="no-print border border-border bg-white p-5 space-y-3">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider">
+          <section className="no-print rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-slate-900">
               Status History
             </h2>
-            <ol className="space-y-2.5 border-l-2 border-border pl-4 text-xs">
+            <ol className="space-y-2.5 border-l-2 border-indigo-100 pl-4 text-xs">
               {order.statusHistory.map((h) => (
                 <li key={h.id}>
-                  <p className="font-bold uppercase">
+                  <p className="font-bold text-slate-800 uppercase">
                     {h.fromStatus ? `${h.fromStatus} → ` : ""}
                     {h.toStatus}{" "}
-                    <span className="text-muted-foreground">({h.actor})</span>
+                    <span className="text-slate-400 font-medium">({h.actor})</span>
                   </p>
-                  {h.note && <p className="text-muted-foreground">{h.note}</p>}
-                  <p className="text-[11px] text-muted-foreground">
+                  {h.note && <p className="text-slate-600">{h.note}</p>}
+                  <p className="text-[11px] text-slate-400">
                     {new Date(h.createdAt).toLocaleString("en-GB")}
                   </p>
                 </li>
@@ -486,8 +577,8 @@ export default function AdminOrderDetailPage() {
         {/* Right: Operational Actions */}
         <div className="no-print xl:col-span-5 space-y-5">
           {/* Log Confirmation Call */}
-          <section className="border border-border bg-white p-5 space-y-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
               1. Confirmation Call
             </h2>
             <form
@@ -503,14 +594,14 @@ export default function AdminOrderDetailPage() {
                   {...callForm.register("note")}
                 />
                 {callForm.formState.errors.note && (
-                  <p className="mt-1 text-xs text-destructive">
+                  <p className="mt-1 text-xs text-rose-600">
                     {callForm.formState.errors.note.message}
                   </p>
                 )}
               </div>
 
               {order.status === "pending" && (
-                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold">
+                <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
                   <Checkbox
                     checked={callForm.watch("confirmOrder")}
                     onCheckedChange={(checked) =>
@@ -536,12 +627,12 @@ export default function AdminOrderDetailPage() {
 
           {/* bKash Verification */}
           {order.paymentMethod === "bkash_manual" && (
-            <section className="border border-border bg-white p-5 space-y-3">
-              <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+              <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
                 bKash Verification
               </h2>
-              <p className="text-xs">
-                Txn ID: <strong className="uppercase">{order.bkashTxnId}</strong>{" "}
+              <p className="text-xs text-slate-600">
+                Txn ID: <strong className="uppercase text-slate-900">{order.bkashTxnId}</strong>{" "}
                 · Status: <strong>{order.paymentStatus}</strong>
               </p>
               {order.paymentStatus === "pending_verification" && (
@@ -570,54 +661,109 @@ export default function AdminOrderDetailPage() {
             </section>
           )}
 
-          {/* Courier Booking */}
-          <section className="border border-border bg-white p-5 space-y-3">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
-              2. Courier Booking
-            </h2>
-            {order.trackingCode ? (
-              <div className="border border-border bg-background/50 p-3 text-xs space-y-1">
+          {/* Courier Integration */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h2 className="text-sm font-bold text-slate-900">
+                2. Courier Integration
+              </h2>
+              {(order.courierName || order.courierProvider) && (
+                <div className="flex items-center gap-1.5">
+                  <Badge variant="outline">
+                    {order.courierName || order.courierProvider}
+                  </Badge>
+                  <Badge variant="secondary">
+                    {order.courierMode === "api" ||
+                    order.courierProvider === "steadfast" ||
+                    order.courierProvider === "steadfast_api"
+                      ? "API"
+                      : "Manual"}
+                  </Badge>
+                </div>
+              )}
+            </div>
+
+            {order.courierName ||
+            order.courierProvider ||
+            order.courierTrackingCode ||
+            order.trackingCode ? (
+              <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5 text-xs space-y-1.5">
                 <p>
-                  <strong>Provider:</strong> {order.courierProvider || "steadfast"}
+                  <strong>Courier:</strong>{" "}
+                  {order.courierName || order.courierProvider}
                 </p>
-                <p>
-                  <strong>Consignment ID:</strong> {order.consignmentId}
-                </p>
-                <p>
-                  <strong>Tracking Code:</strong>{" "}
-                  <span className="font-bold">{order.trackingCode}</span>
-                </p>
+                {order.consignmentId && (
+                  <p>
+                    <strong>Consignment ID:</strong> {order.consignmentId}
+                  </p>
+                )}
+                {(order.courierTrackingCode || order.trackingCode) && (
+                  <div className="flex items-center justify-between gap-2">
+                    <p>
+                      <strong>Tracking ID:</strong>{" "}
+                      <span className="font-bold tabular-nums">
+                        {order.courierTrackingCode || order.trackingCode}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyTracking(
+                          (order.courierTrackingCode || order.trackingCode)!,
+                        )
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                    >
+                      {copiedTracking ? (
+                        <Check className="size-3 text-emerald-600" strokeWidth={2} />
+                      ) : (
+                        <Copy className="size-3" strokeWidth={1.8} />
+                      )}
+                      <span>{copiedTracking ? "Copied" : "Copy"}</span>
+                    </button>
+                  </div>
+                )}
+                {order.courierNote && (
+                  <p>
+                    <strong>Note:</strong> {order.courierNote}
+                  </p>
+                )}
+                {order.dispatchedAt && (
+                  <p className="text-slate-500">
+                    Dispatched:{" "}
+                    {new Date(order.dispatchedAt).toLocaleString("en-GB")}
+                  </p>
+                )}
               </div>
             ) : (
-              <>
-                <p className="text-xs text-muted-foreground">
-                  Confirm the order first, then book courier dispatch (uses live
-                  Steadfast credentials or local test mode).
-                </p>
-                <Button
-                  type="button"
-                  disabled={
-                    bookingCourier ||
-                    order.status !== "confirmed" ||
-                    (order.needsReview && !order.confirmationCalledAt)
-                  }
-                  onClick={handleBookCourier}
-                  className="w-full"
-                >
-                  {bookingCourier ? (
-                    <Loader2 className="size-4 animate-spin" strokeWidth={2} />
-                  ) : (
-                    <Truck className="size-4" strokeWidth={1.9} />
-                  )}
-                  <span>Book Courier</span>
-                </Button>
-              </>
+              <p className="text-xs text-slate-500">
+                Send this order via Steadfast (Auto API) or assign a manual
+                courier (Pathao, RedX, Paperfly, Sundarban, or custom).
+              </p>
             )}
+
+            <Button
+              type="button"
+              disabled={
+                order.status === "cancelled" ||
+                order.status === "returned" ||
+                (order.needsReview && !order.confirmationCalledAt)
+              }
+              onClick={() => setCourierModalOpen(true)}
+              className="w-full"
+            >
+              <Truck className="size-4" strokeWidth={1.9} />
+              <span>
+                {order.courierName || order.courierProvider
+                  ? "Edit Courier"
+                  : "Send to Courier"}
+              </span>
+            </Button>
           </section>
 
           {/* Status Transition */}
-          <section className="border border-border bg-white p-5 space-y-3">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
               3. Update Status
             </h2>
             <Select
@@ -656,6 +802,16 @@ export default function AdminOrderDetailPage() {
         </div>
       </div>
 
+      <CourierAssignModal
+        order={order}
+        open={courierModalOpen}
+        onOpenChange={setCourierModalOpen}
+        onSuccess={(updated) => {
+          setOrder(updated);
+          setNextStatus(updated.status);
+        }}
+      />
+
       {/* Mark as Fake Modal */}
       <Dialog open={fakeOpen} onOpenChange={setFakeOpen}>
         <DialogContent>
@@ -675,7 +831,7 @@ export default function AdminOrderDetailPage() {
               />
             </div>
 
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
               <Checkbox
                 checked={fakeForm.watch("blockPhone")}
                 onCheckedChange={(checked) =>

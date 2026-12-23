@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, Loader2, Pencil, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Loader2, Pencil, Plus, Sparkles, Star, Trash2 } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   PRODUCT_STATUSES,
+  type AdminAiProductCopyDto,
   type AdminCategoryDto,
   type AdminProductDto,
   type AdminProductImageDto,
@@ -95,6 +96,15 @@ export function ProductEditor({
   const [sizeChart, setSizeChart] = React.useState<SizeChartRowDto[]>(
     initialProduct?.sizeChart ?? [],
   );
+
+  // AI Product Copy state
+  const [aiNotes, setAiNotes] = React.useState("");
+  const [aiIncludeBangla, setAiIncludeBangla] = React.useState(true);
+  const [aiCopyBusy, setAiCopyBusy] = React.useState(false);
+  const [aiCopyResult, setAiCopyResult] =
+    React.useState<AdminAiProductCopyDto | null>(null);
+  const [aiCopyOpen, setAiCopyOpen] = React.useState(false);
+  const [copiedField, setCopiedField] = React.useState<string | null>(null);
 
   // Variants state (on create, sent inline; on edit, persisted individually via API)
   const [variants, setVariants] = React.useState<AdminProductVariantDto[]>(
@@ -403,24 +413,152 @@ export function ProductEditor({
     }
   };
 
+  const handleCopyText = async (key: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(key);
+      toast.success("Copied to clipboard");
+      window.setTimeout(() => setCopiedField(null), 1600);
+    } catch {
+      toast.error("Could not copy text.");
+    }
+  };
+
+  const handleGenerateAiCopy = async () => {
+    const name = form.getValues("name").trim();
+    const basePriceTaka = Number(form.getValues("basePriceTaka") || 0);
+    if (name.length < 2) {
+      toast.error("Enter a product name first so AI knows what to write about.");
+      return;
+    }
+    if (!basePriceTaka || basePriceTaka <= 0) {
+      toast.error("Enter a valid selling price (৳ BDT) first.");
+      return;
+    }
+    const categoryName =
+      categories.find((c) => c.id === form.getValues("categoryId"))?.name ||
+      undefined;
+
+    setAiCopyBusy(true);
+    try {
+      const res = await adminApiFetch<AdminAiProductCopyDto>("/ai/product-copy", {
+        method: "POST",
+        body: JSON.stringify({
+          name,
+          category: categoryName,
+          fabricGsm: form.getValues("fabricGsm")?.trim() || undefined,
+          notes: aiNotes.trim() || undefined,
+          basePriceTaka,
+          includeBangla: aiIncludeBangla,
+        }),
+      });
+      form.setValue("description", res.description, { shouldDirty: true });
+      form.setValue("seoTitle", res.seoTitle, { shouldDirty: true });
+      form.setValue("seoDescription", res.seoDescription, { shouldDirty: true });
+      setAiCopyResult(res);
+      setAiCopyOpen(true);
+      toast.success(
+        res.aiPowered
+          ? "AI product copy & ad captions generated!"
+          : "Smart product copy & ad captions populated!",
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Could not generate AI copy.",
+      );
+    } finally {
+      setAiCopyBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
             href="/products"
-            className="inline-flex size-9 items-center justify-center border border-border bg-white hover:bg-muted"
+            className="inline-flex size-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-2xs hover:bg-slate-50"
             aria-label="Back to products"
           >
             <ArrowLeft className="size-4" strokeWidth={1.9} />
           </Link>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
               Catalog
             </p>
-            <h1 className="text-2xl font-black uppercase tracking-tight">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
               {isEdit ? initialProduct?.name : "New Product"}
             </h1>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {aiCopyResult && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAiCopyOpen(true)}
+            >
+              View Ad Captions
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            disabled={aiCopyBusy}
+            onClick={() => void handleGenerateAiCopy()}
+            className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm hover:from-indigo-700 hover:to-violet-700"
+          >
+            {aiCopyBusy ? (
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+            ) : (
+              <Sparkles className="size-3.5" strokeWidth={2} />
+            )}
+            <span>{aiCopyBusy ? "Generating..." : "Generate with AI"}</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* AI Copy Assistant Strip */}
+      <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 via-white to-violet-50/70 p-4 shadow-2xs">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex-1 space-y-1">
+            <p className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+              <Sparkles className="size-3.5 text-indigo-600" strokeWidth={2} />
+              <span>AI Product Copy, SEO &amp; FB/IG Ad Generator</span>
+            </p>
+            <Input
+              value={aiNotes}
+              onChange={(e) => setAiNotes(e.target.value)}
+              placeholder="Optional AI notes (e.g. drop-shoulder fit, matte metal zipper, summer-friendly)"
+              className="h-9 text-xs"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
+              <Checkbox
+                checked={aiIncludeBangla}
+                onCheckedChange={(c) => setAiIncludeBangla(Boolean(c))}
+              />
+              <span>Include Bangla FB Ad</span>
+            </label>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={aiCopyBusy}
+              onClick={() => void handleGenerateAiCopy()}
+            >
+              {aiCopyBusy ? (
+                <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Sparkles className="size-3.5 text-indigo-600" strokeWidth={2} />
+              )}
+              <span>Generate Copy</span>
+            </Button>
           </div>
         </div>
       </div>
@@ -428,8 +566,8 @@ export function ProductEditor({
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
           {/* Core Details */}
-          <section className="xl:col-span-7 border border-border bg-white p-5 space-y-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
+          <section className="xl:col-span-7 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
               Basic Details
             </h2>
 
@@ -589,8 +727,8 @@ export function ProductEditor({
           </section>
 
           {/* Pricing, Flags, SEO */}
-          <section className="xl:col-span-5 border border-border bg-white p-5 space-y-4 self-start">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider border-b border-border pb-2">
+          <section className="xl:col-span-5 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4 self-start">
+            <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
               Pricing, Visibility &amp; SEO
             </h2>
 
@@ -715,9 +853,9 @@ export function ProductEditor({
       </form>
 
       {/* Images Section */}
-      <section className="border border-border bg-white p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+          <h2 className="text-sm font-bold text-slate-900">
             Product Images ({images.length})
           </h2>
           {isEdit && (
@@ -761,7 +899,7 @@ export function ProductEditor({
 
           <div className="lg:col-span-7">
             {images.length === 0 ? (
-              <div className="border border-border bg-background/40 p-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-6 text-center text-xs text-slate-500">
                 No images added yet.
               </div>
             ) : (
@@ -769,13 +907,13 @@ export function ProductEditor({
                 {images.map((img, idx) => (
                   <div
                     key={`${img.url}-${idx}`}
-                    className="border border-border bg-white p-2 space-y-2"
+                    className="rounded-xl border border-slate-200 bg-white p-2.5 space-y-2 shadow-2xs"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img.url}
                       alt={img.alt || "Product"}
-                      className="aspect-square w-full border border-border object-cover"
+                      className="aspect-square w-full rounded-lg border border-slate-100 object-cover"
                     />
                     <div className="flex items-center justify-between gap-1">
                       <Button
@@ -806,14 +944,14 @@ export function ProductEditor({
       </section>
 
       {/* Variants Section */}
-      <section className="border border-border bg-white p-5 space-y-4">
-        <div className="border-b border-border pb-2">
-          <h2 className="text-sm font-extrabold uppercase tracking-wider">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+        <div className="border-b border-slate-100 pb-2.5">
+          <h2 className="text-sm font-bold text-slate-900">
             Variants &amp; Opening Stock ({variants.length})
           </h2>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 items-end border border-border bg-background/40 p-3">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-7 items-end rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
           <div>
             <Label>Size</Label>
             <Input
@@ -881,16 +1019,16 @@ export function ProductEditor({
         </div>
 
         {variants.length > 0 && (
-          <div className="divide-y divide-border border border-border">
+          <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
             {variants.map((v) => (
               <div
                 key={v.id}
-                className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 p-3 text-xs bg-white"
               >
                 <div className="flex items-center gap-2">
                   {v.colourHex && (
                     <span
-                      className="size-3.5 border border-border"
+                      className="size-3.5 rounded-full border border-slate-200"
                       style={{ backgroundColor: v.colourHex }}
                     />
                   )}
@@ -1044,6 +1182,139 @@ export function ProductEditor({
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Generated Copy & Social Ad Captions Modal */}
+      <Dialog open={aiCopyOpen} onOpenChange={setAiCopyOpen}>
+        <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="size-4 text-indigo-600" strokeWidth={2} />
+              <span>AI Product Copy &amp; Ad Captions</span>
+              {aiCopyResult && (
+                <Badge variant={aiCopyResult.aiPowered ? "default" : "secondary"}>
+                  {aiCopyResult.aiPowered ? "Vercel AI SDK" : "Smart Template"}
+                </Badge>
+              )}
+            </DialogTitle>
+          </DialogHeader>
+
+          {aiCopyResult && (
+            <div className="space-y-4 text-xs">
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-emerald-800 font-medium">
+                Description, SEO Title, and SEO Description have been applied to
+                the product form. Copy the highlights and ad captions below:
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">Bullet Highlights</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText(
+                        "highlights",
+                        aiCopyResult.highlights.map((h) => `• ${h}`).join("\n"),
+                      )
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedField === "highlights" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                  {aiCopyResult.highlights.map((h, i) => (
+                    <li key={i}>{h}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">Facebook Ad (English)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText("fb-en", aiCopyResult.facebookAdEn)
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedField === "fb-en" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <p className="whitespace-pre-wrap text-slate-700 leading-relaxed">
+                  {aiCopyResult.facebookAdEn}
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-800">Instagram Caption (English)</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyText("ig-en", aiCopyResult.instagramAdEn)
+                    }
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    {copiedField === "ig-en" ? (
+                      <Check className="size-3 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3" />
+                    )}
+                    <span>Copy</span>
+                  </button>
+                </div>
+                <p className="whitespace-pre-wrap text-slate-700 leading-relaxed">
+                  {aiCopyResult.instagramAdEn}
+                </p>
+              </div>
+
+              {aiCopyResult.facebookAdBn && (
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-bold text-indigo-900">
+                      Facebook Ad (বাংলা)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyText("fb-bn", aiCopyResult.facebookAdBn!)
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold hover:bg-indigo-50 cursor-pointer"
+                    >
+                      {copiedField === "fb-bn" ? (
+                        <Check className="size-3 text-emerald-600" />
+                      ) : (
+                        <Copy className="size-3" />
+                      )}
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                  <p className="whitespace-pre-wrap text-slate-800 leading-relaxed">
+                    {aiCopyResult.facebookAdBn}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <Button type="button" onClick={() => setAiCopyOpen(false)}>
+                  Done
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

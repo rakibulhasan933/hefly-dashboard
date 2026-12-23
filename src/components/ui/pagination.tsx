@@ -55,10 +55,10 @@ export function Pagination({
     ariaLabel: string,
   ) => {
     const baseClass = cn(
-      "inline-flex min-h-9 min-w-9 items-center justify-center border px-2.5 text-xs font-bold uppercase transition-colors tabular-nums",
+      "inline-flex min-h-9 min-w-9 items-center justify-center rounded-xl border px-3 text-xs font-semibold transition-colors tabular-nums cursor-pointer",
       isActive
-        ? "border-primary bg-primary text-primary-foreground"
-        : "border-border bg-white text-foreground hover:bg-muted",
+        ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
       disabled && "pointer-events-none opacity-40",
     );
 
@@ -94,14 +94,14 @@ export function Pagination({
     <nav
       aria-label="Pagination"
       className={cn(
-        "flex flex-col gap-3 border border-border bg-white p-3 sm:flex-row sm:items-center sm:justify-between",
+        "flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
-      <p className="text-xs font-semibold text-muted-foreground tabular-nums">
-        Showing <span className="font-bold text-foreground">{start}</span>–
-        <span className="font-bold text-foreground">{end}</span> of{" "}
-        <span className="font-bold text-foreground">{total}</span>
+      <p className="text-xs font-medium text-slate-500 tabular-nums">
+        Showing <span className="font-bold text-slate-900">{start}</span>–
+        <span className="font-bold text-slate-900">{end}</span> of{" "}
+        <span className="font-bold text-slate-900">{total}</span>
       </p>
 
       {totalPages > 1 && (
@@ -121,7 +121,7 @@ export function Pagination({
             entry === "ellipsis" ? (
               <span
                 key={`ellipsis-${idx}`}
-                className="inline-flex min-h-9 min-w-7 items-center justify-center text-xs font-bold text-muted-foreground"
+                className="inline-flex min-h-9 min-w-7 items-center justify-center text-xs font-bold text-slate-400"
                 aria-hidden="true"
               >
                 ...

@@ -10,6 +10,7 @@ import {
   type AdminReviewDto,
   type PaginationMeta,
 } from "@/lib/contracts";
+import { EntityStatusPill } from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -134,10 +135,13 @@ function ReviewsContent() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Feedback
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Reviews Moderation
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {meta.total} total reviews · Approved reviews feed Customer Voices
           </p>
         </div>
@@ -164,14 +168,14 @@ function ReviewsContent() {
         </div>
       </div>
 
-      <div className="border border-border bg-white divide-y divide-border">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center justify-center py-12 text-xs text-slate-500 gap-2">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading reviews...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
+          <div className="py-12 text-center text-sm text-slate-500">
             No reviews found for this filter.
           </div>
         ) : (
@@ -180,16 +184,14 @@ function ReviewsContent() {
             return (
               <div
                 key={rev.id}
-                className="p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+                className="p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
               >
                 <div className="space-y-1.5 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-bold text-sm">{rev.productName}</span>
-                    <Badge variant="outline" className="uppercase">
-                      {rev.status}
-                    </Badge>
+                    <span className="font-bold text-sm text-slate-900">{rev.productName}</span>
+                    <EntityStatusPill status={rev.status} />
                     {rev.isVerifiedPurchase && (
-                      <Badge variant="outline">
+                      <Badge variant="info">
                         <ShieldCheck className="size-3" strokeWidth={1.9} />
                         Verified Buyer
                       </Badge>
@@ -197,26 +199,26 @@ function ReviewsContent() {
                   </div>
 
                   <div className="flex items-center gap-2 text-xs">
-                    <div className="flex items-center gap-0.5 text-foreground">
+                    <div className="flex items-center gap-0.5 text-amber-500">
                       {Array.from({ length: 5 }).map((_, i) => (
                         <Star
                           key={i}
                           className={`size-3.5 ${
                             i < rev.rating
-                              ? "fill-foreground text-foreground"
-                              : "text-muted-foreground"
+                              ? "fill-amber-400 text-amber-500"
+                              : "text-slate-200"
                           }`}
                           strokeWidth={1.9}
                         />
                       ))}
                     </div>
-                    <span className="font-bold">{rev.reviewerName}</span>
-                    <span className="text-muted-foreground">
+                    <span className="font-bold text-slate-800">{rev.reviewerName}</span>
+                    <span className="text-slate-400">
                       {new Date(rev.createdAt).toLocaleDateString()}
                     </span>
                   </div>
 
-                  <p className="text-xs leading-relaxed text-foreground">
+                  <p className="text-xs leading-relaxed text-slate-700">
                     {rev.text}
                   </p>
                 </div>

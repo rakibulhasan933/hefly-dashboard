@@ -16,12 +16,19 @@ import {
   MessageSquareQuote,
   Package,
   RotateCcw,
+  Search,
   Settings,
   ShoppingCart,
+  Sparkles,
   TicketPercent,
   Users,
 } from "lucide-react";
 import { useAdminAuth } from "@/components/admin/admin-auth-provider";
+import {
+  AdminCommandProvider,
+  useAdminCommand,
+} from "@/components/admin/admin-command-context";
+import { AiCopilotDrawer } from "@/components/admin/ai-copilot-drawer";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -31,7 +38,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import type { AdminRole } from "@/lib/contracts";
+import { ANALYTICS_RANGES, type AdminRole } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -139,7 +146,7 @@ function SidebarNav({
   const allowed = NAV_ITEMS.filter((item) => item.roles.includes(role));
 
   return (
-    <nav aria-label="Admin navigation" className="flex flex-col">
+    <nav aria-label="Admin navigation" className="flex flex-col gap-1 p-3">
       {allowed.map((item) => {
         const Icon = item.icon;
         const active = isNavActive(pathname, item.href);
@@ -149,13 +156,19 @@ function SidebarNav({
             href={item.href}
             onClick={onNavigate}
             className={cn(
-              "flex min-h-11 items-center gap-3 border-b border-border px-4 text-xs font-bold uppercase tracking-wider transition-colors",
+              "flex min-h-10 items-center gap-3 rounded-xl px-3.5 text-[13px] font-semibold transition-all",
               active
-                ? "bg-primary text-primary-foreground"
-                : "bg-white text-foreground hover:bg-muted",
+                ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/20"
+                : "text-slate-600 hover:bg-slate-100/80 hover:text-slate-900",
             )}
           >
-            <Icon className="size-4 shrink-0" strokeWidth={1.9} />
+            <Icon
+              className={cn(
+                "size-4 shrink-0",
+                active ? "text-white" : "text-slate-400",
+              )}
+              strokeWidth={2}
+            />
             <span>{item.label}</span>
           </Link>
         );
@@ -164,12 +177,14 @@ function SidebarNav({
   );
 }
 
-export function AdminShell({ children }: { children: React.ReactNode }) {
+function AdminShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout } = useAdminAuth();
+  const { range, setRange, openCopilot } = useAdminCommand();
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [globalQuery, setGlobalQuery] = React.useState("");
 
   const isLoginRoute = pathname === "/login";
 
@@ -190,10 +205,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6">
-        <div className="flex items-center gap-2 border border-border bg-white px-5 py-4 text-sm font-semibold">
-          <Loader2 className="size-4 animate-spin" strokeWidth={2} />
-          <span>Loading Hefly Admin...</span>
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-5 py-4 text-sm font-semibold text-slate-700 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
+          <span>Loading HeFly Command Center...</span>
         </div>
       </div>
     );
@@ -201,10 +216,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   if (user.role === "staff" && !pathname.startsWith("/orders")) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-6">
-        <div className="border border-border bg-white p-6 text-center space-y-3">
-          <p className="text-sm font-bold uppercase">Orders Access Only</p>
-          <p className="text-xs text-muted-foreground">
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] p-6">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm space-y-3">
+          <p className="text-sm font-bold text-slate-900">Orders Access Only</p>
+          <p className="text-xs text-slate-500">
             Your staff role has access to order management only.
           </p>
           <Button render={<Link href="/orders" />}>Go to Orders</Button>
@@ -222,18 +237,37 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const handleGlobalSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = globalQuery.trim();
+    if (!q) return;
+    router.push(`/orders?q=${encodeURIComponent(q)}`);
+  };
+
+  const canUseAiAndAnalytics = user.role !== "staff";
+
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-[#F8FAFC]">
       {/* Desktop sidebar */}
-      <aside className="no-print hidden lg:flex lg:w-60 lg:flex-col lg:shrink-0 border-r border-border bg-white">
-        <div className="flex h-14 items-center justify-between border-b border-border bg-primary px-4 text-primary-foreground">
+      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-slate-200/80 bg-white">
+        <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
           <Link
             href={user.role === "staff" ? "/orders" : "/"}
-            className="text-base font-black tracking-tight uppercase"
+            className="flex items-center gap-2.5"
           >
-            Hefly Admin
+            <span className="flex size-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-sm font-black text-white shadow-sm">
+              H
+            </span>
+            <div className="leading-tight">
+              <span className="block text-sm font-extrabold tracking-tight text-slate-900">
+                HeFly
+              </span>
+              <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Command Center
+              </span>
+            </div>
           </Link>
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="secondary" className="capitalize text-[10px]">
             {user.role}
           </Badge>
         </div>
@@ -242,10 +276,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           <SidebarNav role={user.role} pathname={pathname} />
         </div>
 
-        <div className="border-t border-border p-4 space-y-2 bg-white">
-          <div className="min-w-0">
-            <p className="truncate text-xs font-bold">{user.name}</p>
-            <p className="truncate text-[11px] text-muted-foreground">
+        <div className="border-t border-slate-100 p-3.5 space-y-2.5 bg-slate-50/50">
+          <div className="min-w-0 px-1">
+            <p className="truncate text-xs font-bold text-slate-900">{user.name}</p>
+            <p className="truncate text-[11px] text-slate-500">
               {user.email}
             </p>
           </div>
@@ -270,8 +304,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {/* Main area */}
       <div className="flex flex-1 flex-col min-w-0">
         {/* Top bar */}
-        <header className="no-print sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-white px-3 sm:px-6">
-          <div className="flex items-center gap-2">
+        <header className="no-print sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-3 py-2 sm:px-6">
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
             <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
               <SheetTrigger
                 render={
@@ -279,16 +313,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     variant="outline"
                     size="icon"
                     aria-label="Open navigation"
-                    className="lg:hidden"
+                    className="lg:hidden shrink-0"
                   >
                     <Menu className="size-4" strokeWidth={1.9} />
                   </Button>
                 }
               />
               <SheetContent side="left" className="p-0">
-                <SheetHeader className="bg-primary text-primary-foreground">
-                  <SheetTitle className="text-primary-foreground">
-                    Hefly Admin
+                <SheetHeader className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white border-b-0">
+                  <SheetTitle className="text-white font-extrabold">
+                    HeFly Command Center
                   </SheetTitle>
                 </SheetHeader>
                 <div className="flex-1 overflow-y-auto">
@@ -298,8 +332,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                     onNavigate={() => setMobileNavOpen(false)}
                   />
                 </div>
-                <div className="border-t border-border p-4 space-y-2">
-                  <p className="text-xs font-bold">{user.name}</p>
+                <div className="border-t border-slate-200 p-4 space-y-2 bg-slate-50">
+                  <p className="text-xs font-bold text-slate-900">{user.name}</p>
                   <Button
                     type="button"
                     variant="outline"
@@ -315,33 +349,85 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </SheetContent>
             </Sheet>
 
-            <span className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-              Operations Console
-            </span>
+            {/* Global Search */}
+            <form
+              onSubmit={handleGlobalSearch}
+              className="relative flex-1 max-w-sm hidden sm:block"
+            >
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 size-4 text-slate-400"
+                strokeWidth={1.9}
+              />
+              <input
+                type="search"
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                placeholder="Search orders HF-..., phone, customer..."
+                aria-label="Global order search"
+                className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/80 pl-9 pr-3 text-xs text-slate-900 placeholder:text-slate-400 outline-none transition-colors focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20"
+              />
+            </form>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="hidden sm:inline text-xs font-semibold">
-              {user.name}
-            </span>
-            <Badge variant="secondary">{user.role}</Badge>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={loggingOut}
-              onClick={handleLogout}
-              className="lg:hidden"
-            >
-              <LogOut className="size-4" strokeWidth={1.9} />
-            </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {canUseAiAndAnalytics && (
+              <div
+                role="group"
+                aria-label="Analytics date range"
+                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5"
+              >
+                {ANALYTICS_RANGES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRange(r)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition-all cursor-pointer",
+                      range === r
+                        ? "bg-white text-indigo-700 shadow-2xs"
+                        : "text-slate-500 hover:text-slate-800",
+                    )}
+                  >
+                    {r.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {canUseAiAndAnalytics && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => openCopilot()}
+                className="bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm shadow-indigo-600/20 hover:from-indigo-700 hover:to-violet-700"
+              >
+                <Sparkles className="size-3.5" strokeWidth={2} />
+                <span>Ask HeFly AI</span>
+              </Button>
+            )}
+
+            <Badge variant="secondary" className="hidden md:inline-flex capitalize">
+              {user.role}
+            </Badge>
           </div>
         </header>
 
-        <main className="flex-1 p-3 sm:p-6 max-w-[1440px] w-full mx-auto">
-          {children}
+        <main className="flex-1 p-3.5 sm:p-6 max-w-[1520px] w-full mx-auto">
+          <React.ViewTransition default="none" update="auto">
+            {children}
+          </React.ViewTransition>
         </main>
       </div>
+
+      {canUseAiAndAnalytics && <AiCopilotDrawer />}
     </div>
+  );
+}
+
+export function AdminShell({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminCommandProvider>
+      <AdminShellInner>{children}</AdminShellInner>
+    </AdminCommandProvider>
   );
 }

@@ -153,16 +153,16 @@ function InventoryContent() {
 
   return (
     <div className="space-y-5">
-      <div className="border-b border-border pb-4">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
           Stock Ledger
         </p>
-        <h1 className="text-2xl font-black uppercase tracking-tight">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
           Inventory ({meta.total} Variants)
         </h1>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 border border-border bg-white p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -172,7 +172,7 @@ function InventoryContent() {
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400"
               strokeWidth={1.9}
             />
             <Input
@@ -185,7 +185,7 @@ function InventoryContent() {
           <Button type="submit">Search</Button>
         </form>
 
-        <label className="flex min-h-10 cursor-pointer items-center gap-2 border border-border px-3 text-xs font-bold uppercase">
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700">
           <Checkbox
             checked={lowStockParam}
             onCheckedChange={(checked) =>
@@ -196,14 +196,14 @@ function InventoryContent() {
         </label>
       </div>
 
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center gap-2 p-8 justify-center text-sm text-slate-500">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading inventory...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
+          <div className="p-8 text-center text-sm text-slate-500">
             No variants match your filters.
           </div>
         ) : (
@@ -223,18 +223,18 @@ function InventoryContent() {
                 const isLow = item.stockQty <= item.lowStockThreshold;
                 return (
                   <TableRow key={item.variantId}>
-                    <TableCell className="font-bold">
+                    <TableCell className="font-bold text-slate-900">
                       <Link
                         href={`/products/${item.productId}`}
-                        className="hover:underline"
+                        className="hover:text-indigo-600 hover:underline"
                       >
                         {item.productName}
                       </Link>
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="text-xs text-slate-600">
                       Size {item.size} · {item.colour}
                     </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
+                    <TableCell className="text-xs text-slate-500">
                       {item.sku}
                     </TableCell>
                     <TableCell>
@@ -243,8 +243,8 @@ function InventoryContent() {
                           item.stockQty === 0
                             ? "destructive"
                             : isLow
-                              ? "secondary"
-                              : "outline"
+                              ? "warning"
+                              : "success"
                         }
                         className="tabular-nums"
                       >

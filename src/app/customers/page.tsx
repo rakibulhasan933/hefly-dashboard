@@ -98,10 +98,13 @@ function CustomersContent() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Directory
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Customers
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {meta.total} registered customers · Server-backed order totals
           </p>
         </div>
@@ -115,14 +118,14 @@ function CustomersContent() {
         >
           <div className="relative flex-1 sm:w-72">
             <Search
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground"
+              className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-slate-400"
               strokeWidth={1.9}
             />
             <Input
               placeholder="Name, email, or phone..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="pl-8"
+              className="pl-9"
             />
           </div>
           <Button type="submit" variant="outline">
@@ -131,7 +134,7 @@ function CustomersContent() {
         </form>
       </div>
 
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
           <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
             <Loader2 className="size-4 animate-spin" strokeWidth={2} />

@@ -4,12 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  Check,
   Clock,
+  Copy,
   Loader2,
   Search,
-  ShieldAlert,
+  Truck,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CourierAssignModal } from "@/components/admin/courier-assign-modal";
+import {
+  OrderStatusPill,
+  PaymentStatusPill,
+  RiskScorePill,
+} from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -34,6 +42,7 @@ import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   formatBdtPaisa,
   ORDER_STATUSES,
+  type AdminOrderRiskDto,
   type AdminOrderRowDto,
   type PaginationMeta,
 } from "@/lib/contracts";
@@ -50,14 +59,53 @@ function OrdersContent() {
 
   const [searchInput, setSearchInput] = React.useState(qParam);
   const [orders, setOrders] = React.useState<AdminOrderRowDto[]>([]);
+  const [riskMap, setRiskMap] = React.useState<Record<string, AdminOrderRiskDto>>({});
   const [meta, setMeta] = React.useState<PaginationMeta>({
     page: 1,
     limit: 25,
     total: 0,
     totalPages: 0,
   });
-  const [loading, setLoading] = React.useState(true);
+  const [loadedQueryKey, setLoadedQueryKey] = React.useState<string | null>(null);
   const [expiring, setExpiring] = React.useState(false);
+  const [courierOrder, setCourierOrder] =
+    React.useState<AdminOrderRowDto | null>(null);
+  const [copiedTracking, setCopiedTracking] = React.useState<string | null>(
+    null,
+  );
+
+  const currentQueryKey = `${statusParam}|${qParam}|${dateParam}|${needsReviewParam}|${pageParam}`;
+  const loading = loadedQueryKey !== currentQueryKey;
+
+  const handleCopyTracking = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedTracking(code);
+      toast.success("Tracking ID copied");
+      window.setTimeout(() => setCopiedTracking(null), 1800);
+    } catch {
+      toast.error("Could not copy tracking ID.");
+    }
+  };
+
+  const loadRiskBatch = React.useCallback(async (items: AdminOrderRowDto[]) => {
+    if (items.length === 0) {
+      setRiskMap({});
+      return;
+    }
+    try {
+      const batch = await adminApiFetch<Record<string, AdminOrderRiskDto>>(
+        "/ai/order-risk/batch",
+        {
+          method: "POST",
+          body: JSON.stringify({ orderIds: items.map((o) => o.id) }),
+        },
+      );
+      setRiskMap(batch ?? {});
+    } catch {
+      // Non-fatal: orders still render stored riskScore
+    }
+  }, []);
 
   const queryOrders = React.useCallback(async () => {
     const qs = new URLSearchParams();
@@ -75,28 +123,30 @@ function OrdersContent() {
   }, [statusParam, qParam, dateParam, needsReviewParam, pageParam]);
 
   const fetchOrders = React.useCallback(async () => {
-    setLoading(true);
     try {
       const data = await queryOrders();
-      setOrders(data.items ?? []);
+      const items = data.items ?? [];
+      setOrders(items);
       setMeta(data.meta);
+      void loadRiskBatch(items);
     } catch (err) {
       const msg =
         err instanceof AdminApiError ? err.message : "Could not load orders.";
       toast.error(msg);
     } finally {
-      setLoading(false);
+      setLoadedQueryKey(currentQueryKey);
     }
-  }, [queryOrders]);
+  }, [queryOrders, loadRiskBatch, currentQueryKey]);
 
   React.useEffect(() => {
     let active = true;
     queryOrders()
       .then((data) => {
-        if (active) {
-          setOrders(data.items ?? []);
-          setMeta(data.meta);
-        }
+        if (!active) return;
+        const items = data.items ?? [];
+        setOrders(items);
+        setMeta(data.meta);
+        void loadRiskBatch(items);
       })
       .catch((err) => {
         if (active) {
@@ -108,12 +158,12 @@ function OrdersContent() {
         }
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setLoadedQueryKey(currentQueryKey);
       });
     return () => {
       active = false;
     };
-  }, [queryOrders]);
+  }, [queryOrders, loadRiskBatch, currentQueryKey]);
 
   const pushFilter = (patch: {
     status?: string;
@@ -160,12 +210,12 @@ function OrdersContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
             Fulfillment
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Orders ({meta.total})
           </h1>
         </div>
@@ -186,7 +236,7 @@ function OrdersContent() {
       </div>
 
       {/* Filters Bar */}
-      <div className="grid grid-cols-1 gap-3 border border-border bg-white p-4 md:grid-cols-12 md:items-center">
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm md:grid-cols-12 md:items-center">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -196,7 +246,7 @@ function OrdersContent() {
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400"
               strokeWidth={1.9}
             />
             <Input
@@ -237,7 +287,7 @@ function OrdersContent() {
           />
         </div>
 
-        <label className="flex min-h-10 cursor-pointer items-center gap-2 border border-border px-3 text-xs font-bold uppercase md:col-span-2">
+        <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-3 text-xs font-semibold text-slate-700 md:col-span-2">
           <Checkbox
             checked={needsReviewParam}
             onCheckedChange={(checked) =>
@@ -249,14 +299,14 @@ function OrdersContent() {
       </div>
 
       {/* Results */}
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center gap-2 p-8 justify-center text-sm text-slate-500">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading orders...</span>
           </div>
         ) : orders.length === 0 ? (
-          <div className="p-10 text-center text-sm text-muted-foreground">
+          <div className="p-10 text-center text-sm text-slate-500">
             No orders match the current filters.
           </div>
         ) : (
@@ -270,120 +320,218 @@ function OrdersContent() {
                     <TableHead>Customer</TableHead>
                     <TableHead>Payment</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead>Risk</TableHead>
+                    <TableHead>Courier</TableHead>
+                    <TableHead>Risk Score</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.map((order) => (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-black">
-                        <Link
-                          href={`/orders/${order.id}`}
-                          className="hover:underline"
-                        >
-                          {order.orderNumber}
-                        </Link>
-                      </TableCell>
-                      <TableCell>
-                        <p className="font-semibold">
-                          {order.shippingSnapshot.recipientName}
-                        </p>
-                        <p className="text-xs text-muted-foreground tabular-nums">
-                          {order.phoneNormalized} · {order.shippingSnapshot.area}
-                        </p>
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        <p className="font-bold uppercase">
-                          {order.paymentMethod === "bkash_manual"
-                            ? "bKash"
-                            : "COD"}
-                        </p>
-                        <p className="text-muted-foreground">
-                          {order.paymentStatus.replace("_", " ")}
-                        </p>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            order.status === "delivered"
-                              ? "success"
-                              : order.status === "cancelled" ||
-                                  order.status === "delivery_failed"
-                                ? "destructive"
-                                : "outline"
-                          }
-                        >
-                          {order.status.replace("_", " ")}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {order.needsReview ? (
-                          <Badge variant="destructive">
-                            <ShieldAlert className="size-3" strokeWidth={2} />
-                            Review ({order.riskScore})
-                          </Badge>
-                        ) : order.riskScore > 0 ? (
-                          <Badge variant="secondary">
-                            Score {order.riskScore}
-                          </Badge>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">
-                            Clean
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {new Date(order.createdAt).toLocaleDateString("en-GB")}
-                      </TableCell>
-                      <TableCell className="text-right font-black tabular-nums">
-                        {formatBdtPaisa(order.grandTotal)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {orders.map((order) => {
+                    const tracking =
+                      order.courierTrackingCode || order.trackingCode;
+                    const courierLabel =
+                      order.courierName ||
+                      (order.courierProvider === "steadfast"
+                        ? "Steadfast"
+                        : order.courierProvider);
+                    const isApi =
+                      order.courierMode === "api" ||
+                      order.courierProvider === "steadfast" ||
+                      order.courierProvider === "steadfast_api";
+                    const risk = riskMap[order.id];
+
+                    return (
+                      <TableRow key={order.id}>
+                        <TableCell className="font-bold text-slate-900">
+                          <Link
+                            href={`/orders/${order.id}`}
+                            className="hover:text-indigo-600 hover:underline"
+                          >
+                            {order.orderNumber}
+                          </Link>
+                        </TableCell>
+                        <TableCell>
+                          <p className="font-semibold text-slate-800">
+                            {order.shippingSnapshot.recipientName}
+                          </p>
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {order.phoneNormalized} ·{" "}
+                            {order.shippingSnapshot.district}
+                          </p>
+                        </TableCell>
+                        <TableCell className="space-y-1">
+                          <p className="text-xs font-bold text-slate-700 uppercase">
+                            {order.paymentMethod === "bkash_manual"
+                              ? "bKash"
+                              : "COD"}
+                          </p>
+                          <PaymentStatusPill status={order.paymentStatus} />
+                        </TableCell>
+                        <TableCell>
+                          <OrderStatusPill status={order.status} />
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {courierLabel ? (
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <Badge variant="outline">{courierLabel}</Badge>
+                                <Badge variant="secondary">
+                                  {isApi ? "API" : "Manual"}
+                                </Badge>
+                              </div>
+                              {tracking && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleCopyTracking(tracking)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold tabular-nums text-slate-500 hover:text-slate-900 cursor-pointer"
+                                  title="Copy tracking ID"
+                                >
+                                  <span>{tracking}</span>
+                                  {copiedTracking === tracking ? (
+                                    <Check className="size-3 text-emerald-600" strokeWidth={2} />
+                                  ) : (
+                                    <Copy className="size-3" strokeWidth={1.8} />
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-400">
+                              Unassigned
+                            </span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <RiskScorePill
+                            score={risk?.score ?? order.riskScore}
+                            level={risk?.level}
+                            needsReview={order.needsReview}
+                          />
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500 tabular-nums">
+                          {new Date(order.createdAt).toLocaleDateString("en-GB")}
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-slate-900 tabular-nums">
+                          {formatBdtPaisa(order.grandTotal)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="outline"
+                            disabled={
+                              order.status === "cancelled" ||
+                              order.status === "returned"
+                            }
+                            onClick={() => setCourierOrder(order)}
+                          >
+                            <Truck className="size-3" strokeWidth={1.9} />
+                            <span>
+                              {courierLabel ? "Edit Courier" : "Send to Courier"}
+                            </span>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
 
             {/* Mobile cards */}
-            <div className="divide-y divide-border md:hidden">
-              {orders.map((order) => (
-                <Link
-                  key={order.id}
-                  href={`/orders/${order.id}`}
-                  className="block p-4 space-y-2 hover:bg-muted/40"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-black text-sm">
-                      {order.orderNumber}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {order.needsReview && (
-                        <Badge variant="destructive">
-                          Review ({order.riskScore})
-                        </Badge>
-                      )}
-                      <Badge variant="outline">
-                        {order.status.replace("_", " ")}
-                      </Badge>
+            <div className="divide-y divide-slate-100 md:hidden">
+              {orders.map((order) => {
+                const tracking = order.courierTrackingCode || order.trackingCode;
+                const courierLabel =
+                  order.courierName ||
+                  (order.courierProvider === "steadfast"
+                    ? "Steadfast"
+                    : order.courierProvider);
+                const isApi =
+                  order.courierMode === "api" ||
+                  order.courierProvider === "steadfast" ||
+                  order.courierProvider === "steadfast_api";
+                const risk = riskMap[order.id];
+
+                return (
+                  <div key={order.id} className="p-4 space-y-2.5">
+                    <Link
+                      href={`/orders/${order.id}`}
+                      className="block space-y-1.5 hover:opacity-85"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-slate-900">
+                          {order.orderNumber}
+                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <RiskScorePill
+                            score={risk?.score ?? order.riskScore}
+                            level={risk?.level}
+                            needsReview={order.needsReview}
+                          />
+                          <OrderStatusPill status={order.status} />
+                        </div>
+                      </div>
+                      <p className="text-xs font-medium text-slate-700">
+                        {order.shippingSnapshot.recipientName} ·{" "}
+                        {order.phoneNormalized}
+                      </p>
+                      <div className="flex items-center justify-between text-xs text-slate-500">
+                        <span>
+                          {order.paymentMethod === "bkash_manual"
+                            ? "bKash"
+                            : "COD"}{" "}
+                          ·{" "}
+                          {new Date(order.createdAt).toLocaleDateString("en-GB")}
+                        </span>
+                        <strong className="text-sm text-slate-900 tabular-nums">
+                          {formatBdtPaisa(order.grandTotal)}
+                        </strong>
+                      </div>
+                    </Link>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        {courierLabel ? (
+                          <>
+                            <Badge variant="outline">{courierLabel}</Badge>
+                            <Badge variant="secondary">
+                              {isApi ? "API" : "Manual"}
+                            </Badge>
+                            {tracking && (
+                              <span className="font-semibold tabular-nums text-slate-600">
+                                {tracking}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-slate-400">
+                            No courier
+                          </span>
+                        )}
+                      </div>
+
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={
+                          order.status === "cancelled" ||
+                          order.status === "returned"
+                        }
+                        onClick={() => setCourierOrder(order)}
+                      >
+                        <Truck className="size-3" strokeWidth={1.9} />
+                        <span>
+                          {courierLabel ? "Edit Courier" : "Send to Courier"}
+                        </span>
+                      </Button>
                     </div>
                   </div>
-                  <p className="text-xs font-semibold">
-                    {order.shippingSnapshot.recipientName} ·{" "}
-                    {order.phoneNormalized}
-                  </p>
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>
-                      {order.paymentMethod === "bkash_manual" ? "bKash" : "COD"}{" "}
-                      · {new Date(order.createdAt).toLocaleDateString("en-GB")}
-                    </span>
-                    <strong className="text-sm text-foreground tabular-nums">
-                      {formatBdtPaisa(order.grandTotal)}
-                    </strong>
-                  </div>
-                </Link>
-              ))}
+                );
+              })}
             </div>
           </>
         )}
@@ -397,6 +545,19 @@ function OrdersContent() {
         totalPages={meta.totalPages}
         onPageChange={(targetPage) => pushFilter({ page: targetPage })}
       />
+
+      <CourierAssignModal
+        order={courierOrder}
+        open={Boolean(courierOrder)}
+        onOpenChange={(open) => {
+          if (!open) setCourierOrder(null);
+        }}
+        onSuccess={(updated) => {
+          setOrders((prev) =>
+            prev.map((row) => (row.id === updated.id ? updated : row)),
+          );
+        }}
+      />
     </div>
   );
 }
@@ -405,7 +566,7 @@ export default function AdminOrdersPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="p-6 text-sm text-muted-foreground">Loading orders...</div>
+        <div className="p-6 text-sm text-slate-500">Loading orders...</div>
       }
     >
       <OrdersContent />

@@ -63,18 +63,18 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
-      <div className="w-full max-w-md border border-border bg-white p-6 sm:p-8 space-y-6">
-        <div className="flex items-center gap-3 border-b border-border pb-4">
-          <div className="inline-flex size-11 items-center justify-center bg-primary text-primary-foreground">
-            <Shield className="size-5" strokeWidth={1.9} />
+    <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4 py-10">
+      <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 sm:p-8 shadow-lg space-y-6">
+        <div className="flex items-center gap-3.5 border-b border-slate-100 pb-4">
+          <div className="inline-flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-sm">
+            <Shield className="size-5" strokeWidth={2} />
           </div>
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
               Operations
             </p>
-            <h1 className="text-xl font-black uppercase tracking-tight">
-              Hefly Admin Sign In
+            <h1 className="text-xl font-extrabold tracking-tight text-slate-900">
+              HeFly Admin Sign In
             </h1>
           </div>
         </div>
@@ -82,7 +82,7 @@ export default function AdminLoginPage() {
         {serverError && (
           <div
             role="alert"
-            className="flex items-start gap-2 border border-destructive bg-white p-3 text-xs font-medium text-destructive"
+            className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-medium text-rose-700"
           >
             <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
             <span>{serverError}</span>

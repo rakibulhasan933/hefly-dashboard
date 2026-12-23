@@ -11,6 +11,7 @@ import {
   type PaginationMeta,
   type ReturnStatus,
 } from "@/lib/contracts";
+import { EntityStatusPill } from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -149,10 +150,13 @@ export default function ReturnsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            After-Sales
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Returns &amp; Exchanges
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             {meta.total} requests · Marking Received restocks items automatically
           </p>
         </div>
@@ -180,42 +184,40 @@ export default function ReturnsPage() {
         </div>
       </div>
 
-      <div className="border border-border bg-white divide-y divide-border">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
         {loading ? (
-          <div className="flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center justify-center py-12 text-xs text-slate-500 gap-2">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading return requests...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-12 text-center text-sm text-muted-foreground">
+          <div className="py-12 text-center text-sm text-slate-500">
             No return or exchange requests found.
           </div>
         ) : (
           items.map((ret) => (
             <div
               key={ret.id}
-              className="p-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+              className="p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
             >
               <div className="space-y-1.5 text-xs flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     href={`/orders/${ret.orderId}`}
-                    className="font-extrabold text-sm hover:underline"
+                    className="font-bold text-sm text-slate-900 hover:text-indigo-600 hover:underline"
                   >
                     {ret.orderNumber}
                   </Link>
-                  <Badge variant="outline" className="uppercase">
+                  <Badge variant="violet" className="uppercase">
                     {ret.type}
                   </Badge>
-                  <Badge variant="outline" className="uppercase">
-                    {ret.status}
-                  </Badge>
-                  <span className="text-muted-foreground">
+                  <EntityStatusPill status={ret.status} />
+                  <span className="text-slate-400">
                     {new Date(ret.createdAt).toLocaleString()}
                   </span>
                 </div>
 
-                <p className="text-foreground">
+                <p className="text-slate-700">
                   <strong className="uppercase">Reason:</strong> {ret.reason}
                 </p>
 
@@ -223,7 +225,7 @@ export default function ReturnsPage() {
                   {ret.items.map((it, idx) => (
                     <span
                       key={`${it.orderItemId}-${idx}`}
-                      className="border border-border bg-background/40 px-2 py-1 text-[11px]"
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px]"
                     >
                       Qty {it.qty}
                       {it.desiredSize

@@ -4,13 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowRight,
   Loader2,
   PackageCheck,
   ShieldAlert,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { useAdminCommand } from "@/components/admin/admin-command-context";
+import { AiBriefingCard } from "@/components/admin/ai-briefing-card";
+import { AiRestockCard } from "@/components/admin/ai-restock-card";
+import {
+  AnalyticsChartsGrid,
+  ExecutiveKpiGrid,
+  LowStockRunwayBanner,
+} from "@/components/admin/analytics-charts";
+import { OrderStatusPill, RiskScorePill } from "@/components/admin/status-badge";
 import {
   Table,
   TableBody,
@@ -22,27 +29,31 @@ import {
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   formatBdtPaisa,
-  type AdminDashboardSnapshotDto,
+  type AdminAnalyticsOverviewDto,
   type AdminInventoryItemDto,
   type AdminOrderRowDto,
   type PaginationMeta,
 } from "@/lib/contracts";
 
 export default function AdminDashboardPage() {
-  const [snapshot, setSnapshot] =
-    React.useState<AdminDashboardSnapshotDto | null>(null);
+  const { range } = useAdminCommand();
+
+  const [analytics, setAnalytics] =
+    React.useState<AdminAnalyticsOverviewDto | null>(null);
   const [recentOrders, setRecentOrders] = React.useState<AdminOrderRowDto[]>(
     [],
   );
   const [lowStockItems, setLowStockItems] = React.useState<
     AdminInventoryItemDto[]
   >([]);
-  const [loading, setLoading] = React.useState(true);
+  const [loadedRange, setLoadedRange] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     let active = true;
     Promise.all([
-      adminApiFetch<AdminDashboardSnapshotDto>("/dashboard"),
+      adminApiFetch<AdminAnalyticsOverviewDto>(
+        `/analytics/overview?range=${range}`,
+      ),
       adminApiFetch<{ items: AdminOrderRowDto[]; meta: PaginationMeta }>(
         "/orders?limit=8",
       ),
@@ -50,11 +61,12 @@ export default function AdminDashboardPage() {
         "/inventory?lowStock=true&limit=8",
       ),
     ])
-      .then(([dash, ord, inv]) => {
+      .then(([ana, ord, inv]) => {
         if (!active) return;
-        setSnapshot(dash);
+        setAnalytics(ana);
         setRecentOrders(ord.items ?? []);
         setLowStockItems(inv.items ?? []);
+        setLoadedRange(range);
       })
       .catch((err) => {
         if (!active) return;
@@ -63,164 +75,78 @@ export default function AdminDashboardPage() {
             ? err.message
             : "Could not load dashboard metrics.";
         toast.error(msg);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        setLoadedRange(range);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [range]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center gap-2 border border-border bg-white p-6 text-sm">
-        <Loader2 className="size-4 animate-spin" strokeWidth={2} />
-        <span>Loading dashboard KPIs...</span>
-      </div>
-    );
-  }
+  const loading = loadedRange !== range || !analytics;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-            Overview
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Command Center
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight">
-            Store Dashboard
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            Store Analytics &amp; Operations
           </h1>
         </div>
         <Link
           href="/orders?needsReview=true"
-          className="inline-flex min-h-10 items-center gap-2 border border-border bg-white px-3.5 text-xs font-bold uppercase tracking-wider hover:bg-muted"
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
         >
-          <ShieldAlert className="size-4" strokeWidth={1.9} />
+          <ShieldAlert className="size-4" strokeWidth={2} />
           <span>
-            Needs Review ({snapshot?.needsReviewCount ?? 0})
+            High-Risk / Review ({analytics?.kpis.highRiskCount ?? 0})
           </span>
         </Link>
       </div>
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <div className="border border-border bg-white p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Today Sales
-          </p>
-          <p className="mt-2 text-2xl font-black tabular-nums">
-            {formatBdtPaisa(snapshot?.sales.today.grandTotalPaisa ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            {snapshot?.sales.today.orderCount ?? 0} orders
-          </p>
+      {/* 1. AI Daily Executive Briefing */}
+      <AiBriefingCard />
+
+      {/* 2. Executive KPIs + Charts */}
+      {loading || !analytics ? (
+        <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-10 text-sm font-medium text-slate-500 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
+          <span>Loading {range.toUpperCase()} analytics...</span>
         </div>
+      ) : (
+        <>
+          <ExecutiveKpiGrid analytics={analytics} />
+          <LowStockRunwayBanner analytics={analytics} />
+          <AnalyticsChartsGrid analytics={analytics} />
+        </>
+      )}
 
-        <div className="border border-border bg-white p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Last 7 Days
-          </p>
-          <p className="mt-2 text-2xl font-black tabular-nums">
-            {formatBdtPaisa(snapshot?.sales.last7Days.grandTotalPaisa ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            {snapshot?.sales.last7Days.orderCount ?? 0} orders
-          </p>
-        </div>
+      {/* 3. AI Smart Restock & Demand Forecaster */}
+      <AiRestockCard />
 
-        <div className="border border-border bg-white p-4">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Last 30 Days
-          </p>
-          <p className="mt-2 text-2xl font-black tabular-nums">
-            {formatBdtPaisa(snapshot?.sales.last30Days.grandTotalPaisa ?? 0)}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-            {snapshot?.sales.last30Days.orderCount ?? 0} orders
-          </p>
-        </div>
-
-        <Link
-          href="/orders?needsReview=true"
-          className="border border-border bg-white p-4 hover:bg-muted/50"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Needs Review
-          </p>
-          <p className="mt-2 text-2xl font-black tabular-nums">
-            {snapshot?.needsReviewCount ?? 0}
-          </p>
-          <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold">
-            <span>Pending flagged</span>
-            <ArrowRight className="size-3" strokeWidth={2} />
-          </p>
-        </Link>
-
-        <Link
-          href="/inventory?lowStock=true"
-          className="border border-border bg-white p-4 hover:bg-muted/50"
-        >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-            Low Stock Alerts
-          </p>
-          <p className="mt-2 text-2xl font-black tabular-nums">
-            {snapshot?.lowStockCount ?? 0}
-          </p>
-          <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold">
-            <span>Manage stock</span>
-            <ArrowRight className="size-3" strokeWidth={2} />
-          </p>
-        </Link>
-      </div>
-
-      {/* Orders by status */}
-      <section className="border border-border bg-white p-4 sm:p-5 space-y-3">
-        <h2 className="text-xs font-extrabold uppercase tracking-wider text-muted-foreground">
-          Orders by Status
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {(snapshot?.ordersByStatus ?? []).length === 0 ? (
-            <p className="text-xs text-muted-foreground">No orders yet.</p>
-          ) : (
-            (snapshot?.ordersByStatus ?? []).map((row) => (
-              <Link
-                key={row.status}
-                href={`/orders?status=${encodeURIComponent(row.status)}`}
-                className="inline-flex items-center gap-2 border border-border bg-background/60 px-3 py-2 text-xs font-bold uppercase hover:bg-muted"
-              >
-                <span>{row.status.replace("_", " ")}</span>
-                <span className="bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground tabular-nums">
-                  {row.count}
-                </span>
-              </Link>
-            ))
-          )}
-        </div>
-      </section>
-
+      {/* 4. Recent Orders + Low Stock Quick Tables */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Recent Orders */}
-        <section className="xl:col-span-7 border border-border bg-white">
-          <div className="flex items-center justify-between border-b border-border p-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wider">
-              Recent Orders
-            </h2>
+        <section className="xl:col-span-7 rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <h2 className="text-sm font-bold text-slate-900">Recent Orders</h2>
             <Link
               href="/orders"
-              className="text-xs font-bold uppercase underline underline-offset-4"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
             >
-              All Orders
+              View All Orders
             </Link>
           </div>
 
           {recentOrders.length === 0 ? (
-            <div className="p-6 text-center text-xs text-muted-foreground">
+            <div className="p-8 text-center text-xs text-slate-500">
               No orders recorded yet.
             </div>
           ) : (
             <>
-              {/* Desktop table */}
               <div className="hidden md:block">
                 <Table>
                   <TableHeader>
@@ -228,37 +154,39 @@ export default function AdminDashboardPage() {
                       <TableHead>Order</TableHead>
                       <TableHead>Customer</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead>Risk</TableHead>
                       <TableHead className="text-right">Total</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {recentOrders.map((order) => (
                       <TableRow key={order.id}>
-                        <TableCell className="font-bold">
+                        <TableCell className="font-bold text-slate-900">
                           <Link
                             href={`/orders/${order.id}`}
-                            className="hover:underline"
+                            className="hover:text-indigo-600 hover:underline"
                           >
                             {order.orderNumber}
                           </Link>
-                          {order.needsReview && (
-                            <Badge variant="destructive" className="ml-2">
-                              Review
-                            </Badge>
-                          )}
                         </TableCell>
                         <TableCell>
-                          <p className="font-semibold">
+                          <p className="font-semibold text-slate-800">
                             {order.shippingSnapshot.recipientName}
                           </p>
-                          <p className="text-xs text-muted-foreground">
-                            {order.phoneNormalized}
+                          <p className="text-xs text-slate-500 tabular-nums">
+                            {order.phoneNormalized} · {order.shippingSnapshot.district}
                           </p>
                         </TableCell>
                         <TableCell>
-                          <Badge variant="outline">{order.status}</Badge>
+                          <OrderStatusPill status={order.status} />
                         </TableCell>
-                        <TableCell className="text-right font-bold tabular-nums">
+                        <TableCell>
+                          <RiskScorePill
+                            score={order.riskScore}
+                            needsReview={order.needsReview}
+                          />
+                        </TableCell>
+                        <TableCell className="text-right font-bold text-slate-900 tabular-nums">
                           {formatBdtPaisa(order.grandTotal)}
                         </TableCell>
                       </TableRow>
@@ -267,28 +195,28 @@ export default function AdminDashboardPage() {
                 </Table>
               </div>
 
-              {/* Mobile cards */}
-              <div className="divide-y divide-border md:hidden">
+              <div className="divide-y divide-slate-100 md:hidden">
                 {recentOrders.map((order) => (
                   <Link
                     key={order.id}
                     href={`/orders/${order.id}`}
-                    className="block p-4 space-y-1.5 hover:bg-muted/40"
+                    className="block p-4 space-y-2 hover:bg-slate-50"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-black text-sm">
+                      <span className="font-bold text-sm text-slate-900">
                         {order.orderNumber}
                       </span>
                       <div className="flex items-center gap-1.5">
-                        {order.needsReview && (
-                          <Badge variant="destructive">Review</Badge>
-                        )}
-                        <Badge variant="outline">{order.status}</Badge>
+                        <RiskScorePill
+                          score={order.riskScore}
+                          needsReview={order.needsReview}
+                        />
+                        <OrderStatusPill status={order.status} />
                       </div>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="flex items-center justify-between text-xs text-slate-500">
                       <span>{order.shippingSnapshot.recipientName}</span>
-                      <strong className="text-foreground tabular-nums">
+                      <strong className="text-slate-900 tabular-nums">
                         {formatBdtPaisa(order.grandTotal)}
                       </strong>
                     </div>
@@ -300,44 +228,49 @@ export default function AdminDashboardPage() {
         </section>
 
         {/* Low Stock Alerts */}
-        <section className="xl:col-span-5 border border-border bg-white">
-          <div className="flex items-center justify-between border-b border-border p-4">
-            <h2 className="flex items-center gap-2 text-sm font-extrabold uppercase tracking-wider">
-              <AlertTriangle className="size-4" strokeWidth={1.9} />
+        <section className="xl:col-span-5 rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <AlertTriangle className="size-4 text-amber-500" strokeWidth={2} />
               <span>Low Stock Alerts</span>
             </h2>
             <Link
               href="/inventory?lowStock=true"
-              className="text-xs font-bold uppercase underline underline-offset-4"
+              className="text-xs font-semibold text-indigo-600 hover:underline"
             >
               Adjust Stock
             </Link>
           </div>
 
           {lowStockItems.length === 0 ? (
-            <div className="flex flex-col items-center justify-center p-6 text-center text-xs text-muted-foreground gap-2">
-              <PackageCheck className="size-6" strokeWidth={1.7} />
+            <div className="flex flex-col items-center justify-center p-8 text-center text-xs text-slate-500 gap-2">
+              <PackageCheck className="size-6 text-emerald-500" strokeWidth={1.8} />
               <span>All product variants are above threshold.</span>
             </div>
           ) : (
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-slate-100">
               {lowStockItems.map((item) => (
                 <div
                   key={item.variantId}
-                  className="flex items-center justify-between gap-3 p-3.5 text-xs"
+                  className="flex items-center justify-between gap-3 px-5 py-3.5 text-xs"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-bold">{item.productName}</p>
-                    <p className="text-muted-foreground">
+                    <p className="truncate font-bold text-slate-900">
+                      {item.productName}
+                    </p>
+                    <p className="text-slate-500">
                       {item.size} / {item.colour} · {item.sku}
                     </p>
                   </div>
-                  <Badge
-                    variant={item.stockQty === 0 ? "destructive" : "secondary"}
-                    className="tabular-nums"
+                  <span
+                    className={
+                      item.stockQty === 0
+                        ? "rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-700 tabular-nums"
+                        : "rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-700 tabular-nums"
+                    }
                   >
                     {item.stockQty} left
-                  </Badge>
+                  </span>
                 </div>
               ))}
             </div>

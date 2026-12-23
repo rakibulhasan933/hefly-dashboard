@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { EntityStatusPill } from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -145,12 +146,12 @@ function ProductsContent() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
             Catalog
           </p>
-          <h1 className="text-2xl font-black uppercase tracking-tight">
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Products ({meta.total})
           </h1>
         </div>
@@ -161,7 +162,7 @@ function ProductsContent() {
         </Button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border border-border bg-white p-4">
+      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -171,7 +172,7 @@ function ProductsContent() {
         >
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground"
+              className="pointer-events-none absolute top-3 left-3 size-4 text-slate-400"
               strokeWidth={1.9}
             />
             <Input
@@ -202,14 +203,14 @@ function ProductsContent() {
         </Select>
       </div>
 
-      <div className="border border-border bg-white">
+      <div className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
         {loading ? (
-          <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+          <div className="flex items-center gap-2 p-8 justify-center text-sm text-slate-500">
+            <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
             <span>Loading products...</span>
           </div>
         ) : products.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">
+          <div className="p-8 text-center text-sm text-slate-500">
             No products found.
           </div>
         ) : (
@@ -229,35 +230,29 @@ function ProductsContent() {
                   <TableCell>
                     <Link
                       href={`/products/${product.id}`}
-                      className="font-bold hover:underline"
+                      className="font-bold text-slate-900 hover:text-indigo-600 hover:underline"
                     >
                       {product.name}
                     </Link>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-slate-500">
                       {product.slug}
                     </p>
                   </TableCell>
-                  <TableCell className="font-bold tabular-nums">
+                  <TableCell className="font-bold text-slate-900 tabular-nums">
                     {formatBdtPaisa(product.basePrice)}
                     {product.compareAtPrice && (
-                      <span className="ml-2 text-xs font-normal text-muted-foreground line-through">
+                      <span className="ml-2 text-xs font-normal text-slate-400 line-through">
                         {formatBdtPaisa(product.compareAtPrice)}
                       </span>
                     )}
                   </TableCell>
                   <TableCell>
-                    <Badge
-                      variant={
-                        product.status === "active" ? "success" : "secondary"
-                      }
-                    >
-                      {product.status}
-                    </Badge>
+                    <EntityStatusPill status={product.status} />
                   </TableCell>
                   <TableCell className="space-x-1">
-                    {product.isNewArrival && <Badge variant="outline">New</Badge>}
+                    {product.isNewArrival && <Badge variant="info">New</Badge>}
                     {product.isBestSeller && (
-                      <Badge variant="outline">Best</Badge>
+                      <Badge variant="violet">Best</Badge>
                     )}
                     {product.isHotDeal && (
                       <Badge variant="destructive">Deal</Badge>
@@ -278,7 +273,7 @@ function ProductsContent() {
                       size="xs"
                       disabled={deletingId === product.id}
                       onClick={() => handleDelete(product.id, product.name)}
-                      className="text-destructive hover:text-destructive"
+                      className="text-rose-600 hover:text-rose-700"
                     >
                       {deletingId === product.id ? (
                         <Loader2

@@ -310,10 +310,13 @@ function MarketingContent() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold uppercase tracking-tight">
+          <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
+            Growth
+          </p>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Marketing &amp; Automation
           </h1>
-          <p className="text-xs text-muted-foreground mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             GTM, Meta Pixel + CAPI deduplication, GA4, WhatsApp alerts &amp;
             abandoned carts
           </p>
@@ -355,8 +358,8 @@ function MarketingContent() {
       </div>
 
       {loading ? (
-        <div className="border border-border bg-white flex items-center justify-center py-12 text-xs text-muted-foreground gap-2">
-          <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+        <div className="rounded-2xl border border-slate-200/80 bg-white flex items-center justify-center py-12 text-xs text-slate-500 gap-2 shadow-sm">
+          <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
           <span>Loading marketing configuration...</span>
         </div>
       ) : tab === "tracking" ? (
@@ -365,8 +368,8 @@ function MarketingContent() {
           className="space-y-4"
         >
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <section className="border border-border bg-white p-5 space-y-4">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+              <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
                 Pixels, Tag Manager &amp; Search Console
               </h2>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -466,8 +469,8 @@ function MarketingContent() {
               </div>
             </section>
 
-            <section className="border border-border bg-white p-5 space-y-4 self-start">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider border-b border-border pb-2">
+            <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4 self-start">
+              <h2 className="text-sm font-bold text-slate-900 border-b border-slate-100 pb-2.5">
                 WhatsApp Cloud &amp; Abandoned Cart Automation
               </h2>
 
@@ -529,9 +532,9 @@ function MarketingContent() {
         </form>
       ) : tab === "campaigns" ? (
         <div className="space-y-4">
-          <section className="border border-border bg-white">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-slate-900">
                 Attribution Breakdown (UTM / FBCLID)
               </h2>
             </div>
@@ -582,9 +585,9 @@ function MarketingContent() {
             />
           )}
 
-          <section className="border border-border bg-white">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-slate-900">
                 Recent CAPI &amp; Campaign Events
               </h2>
             </div>
@@ -637,9 +640,9 @@ function MarketingContent() {
         </div>
       ) : tab === "abandoned" ? (
         <div className="space-y-4">
-          <section className="border border-border bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-slate-900">
                 Unconverted Carts ({abandonedMeta.total})
               </h2>
               <Button
@@ -712,9 +715,9 @@ function MarketingContent() {
         </div>
       ) : (
         <div className="space-y-4">
-          <section className="border border-border bg-white">
-            <div className="border-b border-border px-4 py-3">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider">
+          <section className="rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+            <div className="border-b border-slate-100 px-5 py-3.5">
+              <h2 className="text-sm font-bold text-slate-900">
                 Notification Dispatch Log ({notificationsMeta.total})
               </h2>
             </div>
