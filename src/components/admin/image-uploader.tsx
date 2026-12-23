@@ -48,6 +48,7 @@ export function ImageUploader({
       const signed = await adminApiFetch<{
         uploadUrl: string;
         uploadMethod: "PUT" | "POST";
+        uploadBody: "form" | "raw";
         objectKey: string;
         publicUrl: string;
       }>("/uploads/signed-url", {
@@ -59,10 +60,17 @@ export function ImageUploader({
         }),
       });
 
+      const body =
+        signed.uploadBody === "form"
+          ? (() => {
+              const formData = new FormData();
+              formData.append("file", file);
+              return formData;
+            })()
+          : file;
       const storageResponse = await fetch(signed.uploadUrl, {
         method: signed.uploadMethod,
-        headers: { "Content-Type": file.type },
-        body: file,
+        body,
       });
       if (!storageResponse.ok) {
         throw new Error("Storage upload failed");
