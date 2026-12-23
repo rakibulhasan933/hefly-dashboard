@@ -207,6 +207,41 @@ export type AdminBlocklistItemDto = z.infer<typeof adminBlocklistItemSchema>;
 
 export const BD_PHONE_REGEX = /^(?:\+?88)?01[3-9]\d{8}$/;
 
+export function isValidBdPhone(input: string): boolean {
+  const digits = input.replace(/[^\d+]/g, "");
+  if (!BD_PHONE_REGEX.test(digits)) return false;
+  const local = digits.replace(/^\+?88/, "");
+  return /^01[3-9]\d{8}$/.test(local);
+}
+
+export interface OrderReceiptDto {
+  orderNumber: string;
+  status: OrderStatus;
+  subtotal: number;
+  deliveryCharge: number;
+  discountTotal: number;
+  grandTotal: number;
+  paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
+  deliveryZone: DeliveryZone;
+  shippingName: string;
+  maskedPhone: string;
+  shippingAddress: string;
+  createdAt: string;
+  items: Array<{
+    id: string;
+    productId: string;
+    variantId: string;
+    nameSnapshot: string;
+    size: string;
+    colour: string;
+    unitPrice: number;
+    qty: number;
+    lineTotal: number;
+    imageUrlSnapshot: string | null;
+  }>;
+}
+
 export interface PaginationMeta {
   page: number;
   limit: number;
