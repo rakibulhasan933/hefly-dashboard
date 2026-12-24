@@ -929,7 +929,7 @@ export function CourierManifestPrintSheet({
             style={{
               padding: "10mm 12mm",
               pageBreakAfter: isLast ? "auto" : "always",
-              breakAfter: isLast ? "page" : "auto",
+              breakAfter: isLast ? "auto" : "page",
             }}
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -1468,7 +1468,7 @@ export function PickListPrintSheet({
             style={{
               padding: "10mm 12mm",
               pageBreakAfter: isLast ? "auto" : "always",
-              breakAfter: isLast ? "page" : "auto",
+              breakAfter: isLast ? "auto" : "page",
             }}
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -1981,7 +1981,7 @@ export function CodReconciliationPrintSheet({
             style={{
               padding: "10mm 12mm",
               pageBreakAfter: isLast ? "auto" : "always",
-              breakAfter: isLast ? "page" : "auto",
+              breakAfter: isLast ? "auto" : "page",
             }}
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
@@ -2387,7 +2387,7 @@ export function InventoryValuationPrintSheet({
             style={{
               padding: "10mm 12mm",
               pageBreakAfter: isLast ? "auto" : "always",
-              breakAfter: isLast ? "page" : "auto",
+              breakAfter: isLast ? "auto" : "page",
             }}
           >
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
