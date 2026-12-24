@@ -60,13 +60,16 @@ export async function refreshAdminTokens(
   refreshToken: string,
 ): Promise<AdminTokenPair | null> {
   try {
-    const res = await fetch(`${getBackendBaseUrl()}/api/v1/admin/auth/refresh`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
+    const res = await fetch(
+      `https://api.hefly.shop/api/v1/admin/auth/refresh`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      },
+    );
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<AdminTokenPair>;
     if (!data.accessToken || !data.refreshToken) return null;
