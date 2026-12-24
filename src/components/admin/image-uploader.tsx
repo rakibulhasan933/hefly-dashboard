@@ -21,7 +21,7 @@ export function ImageUploader({
   onChange,
   label = "Image",
 }: {
-  folder: "products" | "categories" | "banners" | "misc";
+  folder: "products" | "categories" | "banners" | "brand" | "misc";
   value: string;
   onChange: (url: string) => void;
   label?: string;

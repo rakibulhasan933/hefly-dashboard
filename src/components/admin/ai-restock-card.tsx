@@ -102,7 +102,12 @@ export function AiRestockCard() {
             />
             <span>Refresh</span>
           </Button>
-          <Button variant="outline" size="sm" render={<Link href="/inventory?lowStock=true" />}>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/inventory?lowStock=true" />}
+          >
             Adjust Stock
           </Button>
         </div>

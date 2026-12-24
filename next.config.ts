@@ -1,9 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  experimental: {
-    agentFeedback: true,
-  },
   images: {
     remotePatterns: [
       {
@@ -12,8 +9,9 @@ const nextConfig: NextConfig = {
         port: "",
       },
     ],
-    qualities: [100],
+    qualities: [65, 75, 85, 100],
     formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 604800,
   },
   reactCompiler: true,
   turbopack: {

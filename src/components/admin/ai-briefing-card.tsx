@@ -5,6 +5,8 @@ import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
+  Loader2,
+  Printer,
   RefreshCw,
   Sparkles,
   TrendingUp,
@@ -13,16 +15,52 @@ import { toast } from "sonner";
 import { useAdminCommand } from "@/components/admin/admin-command-context";
 import { Button } from "@/components/ui/button";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
-import { formatBdtPaisa, type AdminAiBriefingDto } from "@/lib/contracts";
+import {
+  formatBdtPaisa,
+  type AdminAiBriefingDto,
+  type AdminAiDigestDto,
+  type AdminSettingsPayload,
+} from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
-export function AiBriefingCard() {
-  const { openCopilot } = useAdminCommand();
+export function AiBriefingCard({
+  onPrintDigest,
+}: {
+  onPrintDigest?: (
+    digest: AdminAiDigestDto,
+    settings: AdminSettingsPayload | null,
+  ) => void;
+}) {
+  const { openCopilot, range, month } = useAdminCommand();
   const [briefing, setBriefing] = React.useState<AdminAiBriefingDto | null>(
     null,
   );
   const [loading, setLoading] = React.useState(true);
   const [refreshing, setRefreshing] = React.useState(false);
+  const [exportingPdf, setExportingPdf] = React.useState(false);
+
+  const handlePrintDigestPdf = async () => {
+    setExportingPdf(true);
+    try {
+      const qs = new URLSearchParams({ range });
+      if (range === "month") qs.set("month", month);
+      const [digest, settings] = await Promise.all([
+        adminApiFetch<AdminAiDigestDto>(`/reports/ai-digest?${qs.toString()}`),
+        adminApiFetch<AdminSettingsPayload>("/settings").catch(() => null),
+      ]);
+      if (onPrintDigest) {
+        onPrintDigest(digest, settings);
+      }
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Could not prepare AI Digest print sheet.",
+      );
+    } finally {
+      setExportingPdf(false);
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -112,7 +150,21 @@ export function AiBriefingCard() {
           </h2>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={exportingPdf}
+            onClick={() => void handlePrintDigestPdf()}
+          >
+            {exportingPdf ? (
+              <Loader2 className="size-3.5 animate-spin" strokeWidth={2} />
+            ) : (
+              <Printer className="size-3.5" strokeWidth={1.9} />
+            )}
+            <span>Print / Save Digest PDF</span>
+          </Button>
           <Button
             type="button"
             variant="outline"

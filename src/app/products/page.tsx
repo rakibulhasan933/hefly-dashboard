@@ -156,7 +156,7 @@ function ProductsContent() {
           </h1>
         </div>
 
-        <Button render={<Link href="/products/new" />}>
+        <Button nativeButton={false} render={<Link href="/products/new" />}>
           <Plus className="size-4" strokeWidth={1.9} />
           <span>New Product</span>
         </Button>
@@ -262,6 +262,7 @@ function ProductsContent() {
                     <Button
                       variant="outline"
                       size="xs"
+                      nativeButton={false}
                       render={<Link href={`/products/${product.id}`} />}
                     >
                       <Pencil className="size-3" strokeWidth={1.9} />

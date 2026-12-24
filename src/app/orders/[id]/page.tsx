@@ -6,13 +6,17 @@ import { useParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Check,
   CheckCircle2,
   Copy,
+  FileText,
   Loader2,
   MessageCircle,
   Phone,
+  Plus,
   Printer,
+  Receipt,
   ShieldAlert,
   ShieldBan,
   Sparkles,
@@ -22,6 +26,14 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { CourierAssignModal } from "@/components/admin/courier-assign-modal";
+import {
+  ExchangeNotePrintSheet,
+  PackingSlipPrintSheet,
+  PrintPdfHelperNote,
+  RefundVoucherPrintSheet,
+  ThermalLabelPrintSheet,
+  useDynamicPrint,
+} from "@/components/admin/print-sheets";
 import {
   OrderStatusPill,
   PaymentStatusPill,
@@ -48,12 +60,22 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
+  EXCHANGE_NOTE_STATUSES,
   formatBdtPaisa,
   ORDER_STATUSES,
+  REFUND_VOUCHER_METHODS,
+  RETURN_TYPES,
+  type AdminExchangeNoteDto,
   type AdminOrderDetailDto,
   type AdminOrderRiskDto,
+  type AdminRefundVoucherDto,
+  type AdminSettingsPayload,
+  type ExchangeNoteStatus,
   type OrderStatus,
+  type RefundVoucherMethod,
+  type ReturnType,
 } from "@/lib/contracts";
+import { formatVariantSizeColour } from "@/lib/pdf-fulfillment";
 import { cn } from "@/lib/utils";
 
 const confirmCallFormSchema = z.object({
@@ -80,8 +102,44 @@ export default function AdminOrderDetailPage() {
 
   const [order, setOrder] = React.useState<AdminOrderDetailDto | null>(null);
   const [risk, setRisk] = React.useState<AdminOrderRiskDto | null>(null);
+  const [settings, setSettings] = React.useState<AdminSettingsPayload | null>(null);
   const [aiTipLoading, setAiTipLoading] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
+  const [slipPaper, setSlipPaper] = React.useState<"1-up" | "a5">("1-up");
+  const [includeInternalNote, setIncludeInternalNote] = React.useState(true);
+  const [exchanges, setExchanges] = React.useState<AdminExchangeNoteDto[]>([]);
+  const [refundVouchers, setRefundVouchers] = React.useState<
+    AdminRefundVoucherDto[]
+  >([]);
+  const [activeExchangePrint, setActiveExchangePrint] =
+    React.useState<AdminExchangeNoteDto | null>(null);
+  const [activeVoucherPrint, setActiveVoucherPrint] =
+    React.useState<AdminRefundVoucherDto | null>(null);
+  const [docPaper, setDocPaper] = React.useState<"a4" | "a5">("a4");
+
+  const [exchangeOpen, setExchangeOpen] = React.useState(false);
+  const [exchangeType, setExchangeType] = React.useState<ReturnType>("exchange");
+  const [exchangeReason, setExchangeReason] = React.useState("");
+  const [exchangeReturnedIds, setExchangeReturnedIds] = React.useState<
+    Set<string>
+  >(new Set());
+  const [exchangeReplacementText, setExchangeReplacementText] = React.useState("");
+  const [exchangeExtraFeeTaka, setExchangeExtraFeeTaka] = React.useState("0");
+  const [exchangeAdjTaka, setExchangeAdjTaka] = React.useState("0");
+  const [exchangeNoteText, setExchangeNoteText] = React.useState("");
+  const [exchangeSubmitting, setExchangeSubmitting] = React.useState(false);
+
+  const [voucherOpen, setVoucherOpen] = React.useState(false);
+  const [voucherMethod, setVoucherMethod] =
+    React.useState<RefundVoucherMethod>("bkash");
+  const [voucherAccount, setVoucherAccount] = React.useState("");
+  const [voucherTxn, setVoucherTxn] = React.useState("");
+  const [voucherAmountTaka, setVoucherAmountTaka] = React.useState("0");
+  const [voucherReason, setVoucherReason] = React.useState("");
+  const [voucherNoteText, setVoucherNoteText] = React.useState("");
+  const [voucherSubmitting, setVoucherSubmitting] = React.useState(false);
+  const [printMode, setPrintMode] = React.useState<"thermal" | "slip">("thermal");
+  const { triggerPrint } = useDynamicPrint();
 
   const [nextStatus, setNextStatus] = React.useState<OrderStatus>("pending");
   const [statusNote, setStatusNote] = React.useState("");
@@ -105,15 +163,31 @@ export default function AdminOrderDetailPage() {
   const loadOrder = React.useCallback(async () => {
     setLoading(true);
     try {
-      const [data, riskRes] = await Promise.all([
-        adminApiFetch<AdminOrderDetailDto>(`/orders/${orderId}`),
-        adminApiFetch<AdminOrderRiskDto>(`/ai/order-risk/${orderId}`).catch(
-          () => null,
-        ),
-      ]);
+      const [data, riskRes, settingsRes, exchangeRes, voucherRes] =
+        await Promise.all([
+          adminApiFetch<AdminOrderDetailDto>(`/orders/${orderId}`),
+          adminApiFetch<AdminOrderRiskDto>(`/ai/order-risk/${orderId}`).catch(
+            () => null,
+          ),
+          adminApiFetch<AdminSettingsPayload>("/settings").catch(() => null),
+          adminApiFetch<AdminExchangeNoteDto[]>(
+            `/orders/${orderId}/exchanges`,
+          ).catch(() => []),
+          adminApiFetch<AdminRefundVoucherDto[]>(
+            `/orders/${orderId}/refund-vouchers`,
+          ).catch(() => []),
+        ]);
       setOrder(data);
       setNextStatus(data.status);
+      setVoucherAccount(data.shippingSnapshot.phone);
+      setVoucherAmountTaka(String(Math.round(data.grandTotal / 100)));
+      if (data.items.length > 0) {
+        setExchangeReturnedIds(new Set([data.items[0]!.id]));
+      }
+      setExchanges(exchangeRes ?? []);
+      setRefundVouchers(voucherRes ?? []);
       if (riskRes) setRisk(riskRes);
+      if (settingsRes) setSettings(settingsRes);
     } catch (err) {
       const msg =
         err instanceof AdminApiError ? err.message : "Could not load order.";
@@ -271,8 +345,164 @@ export default function AdminOrderDetailPage() {
 
   const phoneDigits = toWaDigits(order.phoneNormalized);
 
+  const handlePrintThermal = () => {
+    setActiveExchangePrint(null);
+    setActiveVoucherPrint(null);
+    setPrintMode("thermal");
+    window.setTimeout(() => triggerPrint("thermal"), 40);
+  };
+
+  const handlePrintSlip = (paper: "1-up" | "a5") => {
+    setActiveExchangePrint(null);
+    setActiveVoucherPrint(null);
+    setSlipPaper(paper);
+    setPrintMode("slip");
+    window.setTimeout(() => triggerPrint(paper === "a5" ? "a5" : "a4"), 40);
+  };
+
+  const handleCreateExchange = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pickedReturned = order.items
+      .filter((it) => exchangeReturnedIds.has(it.id))
+      .map((it) => ({
+        sku: it.sku ?? null,
+        productName: it.nameSnapshot,
+        variantLabel: formatVariantSizeColour(it.size, it.colour),
+        qty: it.qty,
+        unitPrice: it.unitPrice,
+      }));
+    if (pickedReturned.length === 0) {
+      toast.error("Select at least one returned item.");
+      return;
+    }
+    const replacementItems = exchangeReplacementText
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [
+          prod = line,
+          variantLabel = "Standard",
+          qtyStr = "1",
+          priceStr = "0",
+        ] = line.split("|").map((s) => s.trim());
+        return {
+          sku: null,
+          productName: prod,
+          variantLabel,
+          qty: Math.max(1, Number.parseInt(qtyStr, 10) || 1),
+          unitPrice: Math.max(
+            0,
+            Math.round((Number.parseFloat(priceStr) || 0) * 100),
+          ),
+        };
+      });
+
+    setExchangeSubmitting(true);
+    try {
+      const created = await adminApiFetch<AdminExchangeNoteDto>(
+        `/orders/${order.id}/exchanges`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            type: exchangeType,
+            reason: exchangeReason.trim(),
+            returnedItems: pickedReturned,
+            replacementItems,
+            extraDeliveryFee: Math.max(
+              0,
+              Math.round((Number.parseFloat(exchangeExtraFeeTaka) || 0) * 100),
+            ),
+            adjustmentAmount: Math.round(
+              (Number.parseFloat(exchangeAdjTaka) || 0) * 100,
+            ),
+            note: exchangeNoteText.trim() || undefined,
+          }),
+        },
+      );
+      setExchanges((prev) => [created, ...prev]);
+      setExchangeOpen(false);
+      setExchangeReason("");
+      setExchangeReplacementText("");
+      setExchangeNoteText("");
+      toast.success(`Exchange note ${created.noteNumber} created.`);
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Could not create exchange note.",
+      );
+    } finally {
+      setExchangeSubmitting(false);
+    }
+  };
+
+  const handleUpdateExchangeStatus = async (
+    id: string,
+    status: ExchangeNoteStatus,
+  ) => {
+    try {
+      const updated = await adminApiFetch<AdminExchangeNoteDto>(
+        `/exchanges/${id}`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ status }),
+        },
+      );
+      setExchanges((prev) => prev.map((x) => (x.id === id ? updated : x)));
+      toast.success(`Exchange note updated to ${status}`);
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError ? err.message : "Could not update note.",
+      );
+    }
+  };
+
+  const handleCreateVoucher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountPaisa = Math.round(
+      (Number.parseFloat(voucherAmountTaka) || 0) * 100,
+    );
+    if (amountPaisa < 100) {
+      toast.error("Enter refund amount >= Tk. 1");
+      return;
+    }
+    setVoucherSubmitting(true);
+    try {
+      const created = await adminApiFetch<AdminRefundVoucherDto>(
+        `/orders/${order.id}/refund-vouchers`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            method: voucherMethod,
+            accountRef: voucherAccount.trim(),
+            transactionId: voucherTxn.trim() || undefined,
+            amount: amountPaisa,
+            reason: voucherReason.trim(),
+            note: voucherNoteText.trim() || undefined,
+          }),
+        },
+      );
+      setRefundVouchers((prev) => [created, ...prev]);
+      setVoucherOpen(false);
+      setVoucherTxn("");
+      setVoucherReason("");
+      setVoucherNoteText("");
+      toast.success(`Refund voucher ${created.voucherNumber} issued.`);
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Could not issue refund voucher.",
+      );
+    } finally {
+      setVoucherSubmitting(false);
+    }
+  };
+
   return (
-    <div className="space-y-6">
+    <>
+    <div className="no-print space-y-6">
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <Link
@@ -293,6 +523,21 @@ export default function AdminOrderDetailPage() {
                 level={risk?.level}
                 needsReview={order.needsReview}
               />
+              {order.customerHistory && (
+                <Badge
+                  variant={
+                    order.customerHistory.badge === "repeat_vip"
+                      ? "success"
+                      : order.customerHistory.badge === "high_return_risk"
+                        ? "destructive"
+                        : "secondary"
+                  }
+                >
+                  {order.customerHistory.badgeLabel} (
+                  {order.customerHistory.deliveredCount} Del /{" "}
+                  {order.customerHistory.returnedCount} Ret)
+                </Badge>
+              )}
               {order.needsReview && order.confirmationCalledAt && (
                 <Badge variant="success">
                   Review Cleared
@@ -328,14 +573,59 @@ export default function AdminOrderDetailPage() {
             </a>
           )}
 
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setSlipPaper("1-up")}
+              className={cn(
+                "rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer",
+                slipPaper === "1-up"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              A4
+            </button>
+            <button
+              type="button"
+              onClick={() => setSlipPaper("a5")}
+              className={cn(
+                "rounded-lg px-2.5 py-1.5 text-[11px] font-bold cursor-pointer",
+                slipPaper === "a5"
+                  ? "bg-indigo-600 text-white"
+                  : "text-slate-600 hover:text-slate-900",
+              )}
+            >
+              A5
+            </button>
+          </div>
+
           <Button
             type="button"
             variant="outline"
-            onClick={() => window.print()}
+            onClick={handlePrintThermal}
           >
             <Printer className="size-4" strokeWidth={1.9} />
-            <span>Print Label</span>
+            <span>Print / Save Label (4×6)</span>
           </Button>
+
+          <Button
+            type="button"
+            onClick={() => handlePrintSlip(slipPaper)}
+          >
+            <FileText className="size-4" strokeWidth={1.9} />
+            <span>
+              Print / Save Slip ({slipPaper === "a5" ? "A5" : "A4"})
+            </span>
+          </Button>
+
+          <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700">
+            <Checkbox
+              checked={!includeInternalNote}
+              onCheckedChange={(c) => setIncludeInternalNote(!c)}
+            />
+            <span>Hide note before boxing</span>
+          </label>
 
           {order.status !== "cancelled" && order.status !== "delivered" && (
             <Button
@@ -347,6 +637,7 @@ export default function AdminOrderDetailPage() {
               <span>Mark Fake</span>
             </Button>
           )}
+          <PrintPdfHelperNote className="w-full text-right" />
         </div>
       </div>
 
@@ -799,6 +1090,186 @@ export default function AdminOrderDetailPage() {
               <span>Apply Status</span>
             </Button>
           </section>
+
+          {/* 4. Exchange / Return Notes */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <ArrowLeftRight className="size-4 text-indigo-600" />
+                <h2 className="text-sm font-bold text-slate-900">
+                  4. Exchange / Return Notes
+                </h2>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => setExchangeOpen(true)}
+              >
+                <Plus className="size-3.5" />
+                <span>Create Note</span>
+              </Button>
+            </div>
+            {exchanges.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No exchange or return notes logged for this order.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {exchanges.map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-slate-900">
+                          {ex.noteNumber}
+                        </span>{" "}
+                        <Badge variant="outline" className="ml-1 uppercase">
+                          {ex.type}
+                        </Badge>
+                      </div>
+                      <Select
+                        value={ex.status}
+                        onValueChange={(v) =>
+                          void handleUpdateExchangeStatus(
+                            ex.id,
+                            v as ExchangeNoteStatus,
+                          )
+                        }
+                      >
+                        <SelectTrigger className="h-7 w-28 text-[11px]">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {EXCHANGE_NOTE_STATUSES.map((st) => (
+                            <SelectItem key={st} value={st}>
+                              {st.replace("_", " ").toUpperCase()}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <p className="text-slate-600">{ex.reason}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <span className="font-semibold text-slate-800">
+                        Net:{" "}
+                        {ex.netDifference > 0
+                          ? `Customer pays ${formatBdtPaisa(ex.netDifference)}`
+                          : ex.netDifference < 0
+                            ? `Store refunds ${formatBdtPaisa(Math.abs(ex.netDifference))}`
+                            : "৳0"}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          onClick={() => {
+                            setActiveVoucherPrint(null);
+                            setActiveExchangePrint(ex);
+                            setDocPaper(slipPaper === "a5" ? "a5" : "a4");
+                            window.setTimeout(
+                              () =>
+                                triggerPrint(slipPaper === "a5" ? "a5" : "a4"),
+                              70,
+                            );
+                          }}
+                        >
+                          <Printer className="size-3" />
+                          <span>Print / Save PDF</span>
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 5. Refund Vouchers */}
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <Receipt className="size-4 text-emerald-600" />
+                <h2 className="text-sm font-bold text-slate-900">
+                  5. Refund Vouchers
+                </h2>
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                onClick={() => setVoucherOpen(true)}
+              >
+                <Plus className="size-3.5" />
+                <span>Issue Voucher</span>
+              </Button>
+            </div>
+            {refundVouchers.length === 0 ? (
+              <p className="text-xs text-slate-500">
+                No payment refund vouchers issued yet.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {refundVouchers.map((rv) => (
+                  <div
+                    key={rv.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">
+                        {rv.voucherNumber}
+                      </span>
+                      <Badge variant="outline" className="uppercase">
+                        {rv.method}
+                      </Badge>
+                    </div>
+                    <p className="font-extrabold text-emerald-700 tabular-nums">
+                      {formatBdtPaisa(rv.amount)}
+                    </p>
+                    <p className="text-slate-600">
+                      {rv.accountRef}
+                      {rv.transactionId ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(
+                              rv.transactionId || "",
+                            );
+                            toast.success("TxID copied");
+                          }}
+                          className="ml-2 inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-indigo-600 hover:underline"
+                        >
+                          <span>TxID: {rv.transactionId}</span>
+                          <Copy className="size-3" />
+                        </button>
+                      ) : null}
+                    </p>
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          setActiveExchangePrint(null);
+                          setActiveVoucherPrint(rv);
+                          setDocPaper(slipPaper === "a5" ? "a5" : "a4");
+                          window.setTimeout(
+                            () =>
+                              triggerPrint(slipPaper === "a5" ? "a5" : "a4"),
+                            70,
+                          );
+                        }}
+                      >
+                        <Printer className="size-3" />
+                        <span>Print / Save PDF</span>
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       </div>
 
@@ -867,5 +1338,255 @@ export default function AdminOrderDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
+
+      {/* Create Exchange / Return Modal */}
+      <Dialog open={exchangeOpen} onOpenChange={setExchangeOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Create Exchange / Return Note</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateExchange} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Type</Label>
+                <Select
+                  value={exchangeType}
+                  onValueChange={(v) => setExchangeType(v as ReturnType)}
+                >
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {RETURN_TYPES.map((rt) => (
+                      <SelectItem key={rt} value={rt}>
+                        {rt.toUpperCase()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Extra Delivery Fee (Tk.)</Label>
+                <Input
+                  type="number"
+                  min={0}
+                  value={exchangeExtraFeeTaka}
+                  onChange={(e) => setExchangeExtraFeeTaka(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Reason *</Label>
+              <Input
+                required
+                value={exchangeReason}
+                onChange={(e) => setExchangeReason(e.target.value)}
+                placeholder="Size issue, damaged parcel, colour swap..."
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>Returned Items from Order</Label>
+              <div className="mt-1 space-y-1.5 rounded-xl border border-slate-200 p-2.5">
+                {order.items.map((it) => (
+                  <label
+                    key={it.id}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Checkbox
+                        checked={exchangeReturnedIds.has(it.id)}
+                        onCheckedChange={(c) => {
+                          setExchangeReturnedIds((prev) => {
+                            const next = new Set(prev);
+                            if (c) next.add(it.id);
+                            else next.delete(it.id);
+                            return next;
+                          });
+                        }}
+                      />
+                      <span>
+                        {it.nameSnapshot} ({it.colour}/{it.size}) × {it.qty}
+                      </span>
+                    </span>
+                    <span className="font-bold">
+                      {formatBdtPaisa(it.unitPrice)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label>
+                Replacement Items (Optional — 1 per line: Product | Variant |
+                Qty | UnitTk)
+              </Label>
+              <Textarea
+                value={exchangeReplacementText}
+                onChange={(e) => setExchangeReplacementText(e.target.value)}
+                placeholder="Oversized Heavyweight Tee | Black / L | 1 | 990"
+                className="mt-1"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Adjustment (Tk., +/-)</Label>
+                <Input
+                  type="number"
+                  value={exchangeAdjTaka}
+                  onChange={(e) => setExchangeAdjTaka(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label>Internal Note</Label>
+                <Input
+                  value={exchangeNoteText}
+                  onChange={(e) => setExchangeNoteText(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setExchangeOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={exchangeSubmitting}>
+                {exchangeSubmitting && (
+                  <Loader2 className="size-4 animate-spin" />
+                )}
+                <span>Save Exchange Note</span>
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Issue Refund Voucher Modal */}
+      <Dialog open={voucherOpen} onOpenChange={setVoucherOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Issue Payment Refund Voucher</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleCreateVoucher} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>Method</Label>
+                <Select
+                  value={voucherMethod}
+                  onValueChange={(v) =>
+                    setVoucherMethod(v as RefundVoucherMethod)
+                  }
+                >
+                  <SelectTrigger className="mt-1">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {REFUND_VOUCHER_METHODS.map((m) => (
+                      <SelectItem key={m} value={m}>
+                        {m.toUpperCase()}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>Amount (Tk.) *</Label>
+                <Input
+                  type="number"
+                  min={1}
+                  required
+                  value={voucherAmountTaka}
+                  onChange={(e) => setVoucherAmountTaka(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>Account / Wallet Ref *</Label>
+              <Input
+                required
+                value={voucherAccount}
+                onChange={(e) => setVoucherAccount(e.target.value)}
+                placeholder="017XXXXXXXX or Bank Acc"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>Transaction ID (Optional)</Label>
+              <Input
+                value={voucherTxn}
+                onChange={(e) => setVoucherTxn(e.target.value)}
+                placeholder="bKash/Nagad/Bank TrxID"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>Refund Reason *</Label>
+              <Input
+                required
+                value={voucherReason}
+                onChange={(e) => setVoucherReason(e.target.value)}
+                placeholder="Returned parcel, order cancelled after advance payment..."
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label>Note</Label>
+              <Input
+                value={voucherNoteText}
+                onChange={(e) => setVoucherNoteText(e.target.value)}
+                className="mt-1"
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setVoucherOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button type="submit" disabled={voucherSubmitting}>
+                {voucherSubmitting && (
+                  <Loader2 className="size-4 animate-spin" />
+                )}
+                <span>Issue Refund Voucher</span>
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+    {activeExchangePrint ? (
+      <ExchangeNotePrintSheet
+        note={activeExchangePrint}
+        order={order}
+        layout={docPaper}
+        settings={settings}
+      />
+    ) : activeVoucherPrint ? (
+      <RefundVoucherPrintSheet
+        voucher={activeVoucherPrint}
+        order={order}
+        layout={docPaper}
+        settings={settings}
+      />
+    ) : printMode === "thermal" ? (
+      <ThermalLabelPrintSheet orders={[order]} settings={settings} />
+    ) : (
+      <PackingSlipPrintSheet
+        orders={[order]}
+        layout={slipPaper}
+        settings={settings}
+        includeInternalNote={includeInternalNote}
+      />
+    )}
+    </>
   );
 }

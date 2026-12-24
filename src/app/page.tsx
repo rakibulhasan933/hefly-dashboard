@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  FileText,
   Loader2,
   PackageCheck,
   ShieldAlert,
@@ -17,6 +18,14 @@ import {
   ExecutiveKpiGrid,
   LowStockRunwayBanner,
 } from "@/components/admin/analytics-charts";
+import {
+  DateMonthPicker,
+  rangeToDates,
+} from "@/components/admin/date-month-picker";
+import {
+  AiDigestPrintSheet,
+  useDynamicPrint,
+} from "@/components/admin/print-sheets";
 import { OrderStatusPill, RiskScorePill } from "@/components/admin/status-badge";
 import {
   Table,
@@ -29,14 +38,28 @@ import {
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   formatBdtPaisa,
+  type AdminAiDigestDto,
   type AdminAnalyticsOverviewDto,
   type AdminInventoryItemDto,
   type AdminOrderRowDto,
+  type AdminSettingsPayload,
   type PaginationMeta,
 } from "@/lib/contracts";
+import { normalizeDeliveryZoneLabel } from "@/lib/pdf-fulfillment";
 
 export default function AdminDashboardPage() {
-  const { range } = useAdminCommand();
+  const {
+    range,
+    setRange,
+    month,
+    selectMonth,
+    year,
+    selectYear,
+    customFrom,
+    customTo,
+    selectCustomRange,
+  } = useAdminCommand();
+  const { triggerPrint } = useDynamicPrint();
 
   const [analytics, setAnalytics] =
     React.useState<AdminAnalyticsOverviewDto | null>(null);
@@ -46,13 +69,28 @@ export default function AdminDashboardPage() {
   const [lowStockItems, setLowStockItems] = React.useState<
     AdminInventoryItemDto[]
   >([]);
-  const [loadedRange, setLoadedRange] = React.useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = React.useState<string | null>(null);
+  const [digestPrint, setDigestPrint] = React.useState<AdminAiDigestDto | null>(
+    null,
+  );
+  const [digestSettings, setDigestSettings] =
+    React.useState<AdminSettingsPayload | null>(null);
+
+  const queryKey = `${range}|${month}|${year}|${customFrom}|${customTo}`;
 
   React.useEffect(() => {
     let active = true;
+    const qs = new URLSearchParams({ range });
+    if (range === "month") qs.set("month", month);
+    if (range === "custom" && customFrom && customTo) {
+      qs.set("from", customFrom);
+      qs.set("to", customTo);
+    }
+    qs.set("year", String(year));
+
     Promise.all([
       adminApiFetch<AdminAnalyticsOverviewDto>(
-        `/analytics/overview?range=${range}`,
+        `/analytics/overview?${qs.toString()}`,
       ),
       adminApiFetch<{ items: AdminOrderRowDto[]; meta: PaginationMeta }>(
         "/orders?limit=8",
@@ -66,7 +104,7 @@ export default function AdminDashboardPage() {
         setAnalytics(ana);
         setRecentOrders(ord.items ?? []);
         setLowStockItems(inv.items ?? []);
-        setLoadedRange(range);
+        setLoadedKey(queryKey);
       })
       .catch((err) => {
         if (!active) return;
@@ -75,18 +113,20 @@ export default function AdminDashboardPage() {
             ? err.message
             : "Could not load dashboard metrics.";
         toast.error(msg);
-        setLoadedRange(range);
+        setLoadedKey(queryKey);
       });
     return () => {
       active = false;
     };
-  }, [range]);
+  }, [range, month, year, customFrom, customTo, queryKey]);
 
-  const loading = loadedRange !== range || !analytics;
+  const loading = loadedKey !== queryKey || !analytics;
+  const syncedDates = rangeToDates(range, month, year, customFrom, customTo);
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
+    <>
+    <div className="no-print space-y-6">
+      {/* Header + Single Sleek Calendar Date & Month Picker */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600">
@@ -95,32 +135,68 @@ export default function AdminDashboardPage() {
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Store Analytics &amp; Operations
           </h1>
+          {analytics && (
+            <p className="mt-0.5 text-xs text-slate-500">
+              Showing{" "}
+              <strong className="text-slate-800">{analytics.periodLabel}</strong>{" "}
+              · {analytics.comparisonLabel} (Asia/Dhaka)
+            </p>
+          )}
         </div>
-        <Link
-          href="/orders?needsReview=true"
-          className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
-        >
-          <ShieldAlert className="size-4" strokeWidth={2} />
-          <span>
-            High-Risk / Review ({analytics?.kpis.highRiskCount ?? 0})
-          </span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <DateMonthPicker
+            range={range}
+            month={month}
+            year={year}
+            customFrom={customFrom}
+            customTo={customTo}
+            onSelectPreset={setRange}
+            onSelectMonth={selectMonth}
+            onSelectYear={selectYear}
+            onSelectCustomRange={selectCustomRange}
+          />
+          <Link
+            href={`/reports?month=${encodeURIComponent(analytics?.month || month)}&from=${encodeURIComponent(syncedDates.from)}&to=${encodeURIComponent(syncedDates.to)}`}
+            className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-100"
+          >
+            <FileText className="size-4" strokeWidth={2} />
+            <span>Open Report</span>
+          </Link>
+          <Link
+            href="/orders?needsReview=true"
+            className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 text-xs font-bold text-rose-700 transition-colors hover:bg-rose-100"
+          >
+            <ShieldAlert className="size-4" strokeWidth={2} />
+            <span>
+              Review ({analytics?.kpis.highRiskCount ?? 0})
+            </span>
+          </Link>
+        </div>
       </div>
 
       {/* 1. AI Daily Executive Briefing */}
-      <AiBriefingCard />
+      <AiBriefingCard
+        onPrintDigest={(digest, s) => {
+          setDigestPrint(digest);
+          setDigestSettings(s);
+          window.setTimeout(() => triggerPrint("a4"), 80);
+        }}
+      />
 
       {/* 2. Executive KPIs + Charts */}
       {loading || !analytics ? (
         <div className="flex items-center justify-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white p-10 text-sm font-medium text-slate-500 shadow-sm">
           <Loader2 className="size-4 animate-spin text-indigo-600" strokeWidth={2} />
-          <span>Loading {range.toUpperCase()} analytics...</span>
+          <span>Loading analytics...</span>
         </div>
       ) : (
         <>
           <ExecutiveKpiGrid analytics={analytics} />
           <LowStockRunwayBanner analytics={analytics} />
-          <AnalyticsChartsGrid analytics={analytics} />
+          <AnalyticsChartsGrid
+            analytics={analytics}
+            onSelectMonth={selectMonth}
+          />
         </>
       )}
 
@@ -174,7 +250,11 @@ export default function AdminDashboardPage() {
                             {order.shippingSnapshot.recipientName}
                           </p>
                           <p className="text-xs text-slate-500 tabular-nums">
-                            {order.phoneNormalized} · {order.shippingSnapshot.district}
+                            {order.phoneNormalized} ·{" "}
+                            {normalizeDeliveryZoneLabel(
+                              order.deliveryZone,
+                              order.shippingSnapshot.district,
+                            )}
                           </p>
                         </TableCell>
                         <TableCell>
@@ -278,5 +358,7 @@ export default function AdminDashboardPage() {
         </section>
       </div>
     </div>
+    <AiDigestPrintSheet digest={digestPrint} settings={digestSettings} />
+    </>
   );
 }

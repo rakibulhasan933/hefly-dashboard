@@ -116,7 +116,7 @@ function MiniSparkline({
   }
   return (
     <div className="h-9 w-20 shrink-0">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
         <LineChart data={data}>
           <Line
             type="monotone"
@@ -138,7 +138,8 @@ export function ExecutiveKpiGrid({
   analytics: AdminAnalyticsOverviewDto;
 }) {
   const k = analytics.kpis;
-  const rangeLabel = analytics.range.toUpperCase();
+  const rangeLabel = analytics.periodLabel || analytics.range.toUpperCase();
+  const compLabel = analytics.comparisonLabel || "vs prev";
 
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -161,7 +162,7 @@ export function ExecutiveKpiGrid({
         <div className="flex items-end justify-between gap-2 pt-1 border-t border-slate-100">
           <span className="text-xs text-slate-500 tabular-nums">
             <strong className="text-slate-800">{k.grossOrdersCount}</strong>{" "}
-            orders
+            orders · {compLabel}
           </span>
           <MiniSparkline values={k.sparklines.orders} color="#4f46e5" />
         </div>
@@ -337,10 +338,26 @@ function ChartTooltip({
 
 export function AnalyticsChartsGrid({
   analytics,
+  onSelectMonth,
 }: {
   analytics: AdminAnalyticsOverviewDto;
+  onSelectMonth?: (ym: string) => void;
 }) {
   const mounted = useMounted();
+
+  const monthlyData = React.useMemo(
+    () =>
+      (analytics.monthlySeries ?? []).map((m) => ({
+        month: m.month,
+        label: m.label,
+        Ordered: Math.round(m.orderedAmountPaisa / 100),
+        Delivered: Math.round(m.deliveredAmountPaisa / 100),
+        Returned: Math.round(m.returnedAmountPaisa / 100),
+        Orders: m.orderCount,
+        isSelected: analytics.month === m.month,
+      })),
+    [analytics.monthlySeries, analytics.month],
+  );
 
   const revenueData = React.useMemo(
     () =>
@@ -404,6 +421,102 @@ export function AnalyticsChartsGrid({
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+      {/* 0. Clickable 12-Month Performance Overview (Jan-Dec) */}
+      {monthlyData.length > 0 && (
+        <section className="xl:col-span-12 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex size-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+                <TrendingUp className="size-4.5" strokeWidth={2} />
+              </span>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Monthly Performance ({analytics.year})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Ordered vs Delivered revenue across Jan–Dec · Click any month bar to switch dashboard filter
+                </p>
+              </div>
+            </div>
+            {onSelectMonth && (
+              <div className="flex flex-wrap gap-1">
+                {monthlyData.map((m) => (
+                  <button
+                    key={m.month}
+                    type="button"
+                    onClick={() => onSelectMonth(m.month)}
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[11px] font-bold transition-colors cursor-pointer",
+                      m.isSelected
+                        ? "bg-indigo-600 text-white"
+                        : "bg-slate-100 text-slate-600 hover:bg-indigo-50 hover:text-indigo-700",
+                    )}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="h-[230px] w-full">
+            {mounted ? (
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
+                <BarChart
+                  data={monthlyData}
+                  margin={{ top: 8, right: 12, left: -12, bottom: 0 }}
+                  onClick={(state) => {
+                    const idx =
+                      typeof state?.activeTooltipIndex === "number"
+                        ? state.activeTooltipIndex
+                        : -1;
+                    const entry = monthlyData[idx];
+                    if (entry && onSelectMonth) {
+                      onSelectMonth(entry.month);
+                    }
+                  }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#f1f5f9"
+                  />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tickFormatter={formatShortBdt}
+                    tick={{ fontSize: 11, fill: "#64748b" }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip content={<ChartTooltip isCurrency />} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar
+                    dataKey="Ordered"
+                    name="Ordered (৳)"
+                    fill="#4f46e5"
+                    radius={[6, 6, 0, 0]}
+                    className="cursor-pointer"
+                  />
+                  <Bar
+                    dataKey="Delivered"
+                    name="Delivered (৳)"
+                    fill="#10b981"
+                    radius={[6, 6, 0, 0]}
+                    className="cursor-pointer"
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="h-full w-full animate-pulse rounded-xl bg-slate-100" />
+            )}
+          </div>
+        </section>
+      )}
+
       {/* 1. Ordered vs Delivered vs Returned Revenue */}
       <section className="xl:col-span-8 rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -416,7 +529,7 @@ export function AnalyticsChartsGrid({
                 Ordered vs Delivered vs Returned Revenue
               </h3>
               <p className="text-xs text-slate-500">
-                Daily BDT (৳) volume across the selected {analytics.range.toUpperCase()} window
+                Daily BDT (৳) volume across {analytics.periodLabel}
               </p>
             </div>
           </div>
@@ -432,7 +545,7 @@ export function AnalyticsChartsGrid({
               No revenue activity recorded in this window yet.
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
               <AreaChart
                 data={revenueData}
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
@@ -520,7 +633,7 @@ export function AnalyticsChartsGrid({
             </div>
           ) : (
             <>
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
                 <PieChart>
                   <Pie
                     data={pipelineData}
@@ -600,7 +713,7 @@ export function AnalyticsChartsGrid({
               No courier dispatches recorded in this window yet.
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
               <BarChart
                 data={courierData}
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
@@ -674,7 +787,7 @@ export function AnalyticsChartsGrid({
               No city demand data yet.
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
               <BarChart
                 data={cityData}
                 layout="vertical"
@@ -846,7 +959,7 @@ export function AnalyticsChartsGrid({
               No campaign attribution data yet.
             </div>
           ) : (
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
               <BarChart
                 data={campaignData}
                 margin={{ top: 8, right: 12, left: 0, bottom: 0 }}

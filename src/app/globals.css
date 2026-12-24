@@ -149,7 +149,46 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html,
+  body,
+  main,
+  #__next {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
   .no-print {
     display: none !important;
+  }
+  .exec-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+  }
+  .exec-table th,
+  .exec-table td {
+    overflow-wrap: break-word;
+    word-wrap: break-word;
+    vertical-align: top;
+  }
+  .exec-table thead {
+    display: table-header-group;
+  }
+  .exec-table tr,
+  .exec-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

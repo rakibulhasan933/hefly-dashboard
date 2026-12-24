@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, MapPin, Plus, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowUpRight, Loader2, MapPin, Palette, Plus, RotateCcw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
+import { ImageUploader } from "@/components/admin/image-uploader";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   BD_PHONE_REGEX,
@@ -53,10 +54,30 @@ function parseGoogleMapsEmbedClient(raw: string): string | null {
     if (parsed.protocol !== "https:") return null;
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.toLowerCase();
-    const ok =
-      (host === "www.google.com" && path.startsWith("/maps/embed")) ||
-      (host === "maps.google.com" && path.startsWith("/maps"));
-    return ok ? parsed.toString() : null;
+    if (
+      host !== "www.google.com" &&
+      host !== "google.com" &&
+      host !== "maps.google.com"
+    ) {
+      return null;
+    }
+    if (path.startsWith("/maps/embed")) return parsed.toString();
+    if (parsed.searchParams.get("output") === "embed") return parsed.toString();
+    const qParam =
+      parsed.searchParams.get("q") || parsed.searchParams.get("query");
+    if (qParam) {
+      return `https://www.google.com/maps?q=${encodeURIComponent(qParam)}&output=embed`;
+    }
+    const placeMatch = parsed.pathname.match(/\/maps\/place\/([^/]+)/i);
+    if (placeMatch?.[1]) {
+      const placeName = decodeURIComponent(placeMatch[1]).replace(/\+/g, " ");
+      return `https://www.google.com/maps?q=${encodeURIComponent(placeName)}&output=embed`;
+    }
+    if (path.startsWith("/maps")) {
+      parsed.searchParams.set("output", "embed");
+      return parsed.toString();
+    }
+    return null;
   } catch {
     return null;
   }
@@ -185,10 +206,36 @@ const blocklistCreateSchema = z
 
 type BlocklistCreateForm = z.infer<typeof blocklistCreateSchema>;
 
+const brandAssetSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (v) =>
+      v === "" ||
+      v.startsWith("/brand/") ||
+      v.startsWith("/demo/") ||
+      /^https:\/\/.+/i.test(v),
+    "Enter an HTTPS URL, /brand/ path, or leave blank",
+  );
+
+const brandSettingsSchema = z.object({
+  siteName: z.string().trim().min(1, "Site name is required").max(80),
+  siteTagline: z.string().trim().max(160),
+  headerLogoUrl: brandAssetSchema,
+  footerLogoUrl: brandAssetSchema,
+  faviconUrl: brandAssetSchema,
+  ogImageUrl: brandAssetSchema,
+  announcementText: z.string().trim().max(160),
+});
+
+type BrandSettingsForm = z.infer<typeof brandSettingsSchema>;
+
 export default function SettingsPage() {
-  const [tab, setTab] = useState<"store" | "protection" | "blocklist">("store");
+  const [tab, setTab] = useState<"store" | "brand" | "protection" | "blocklist">("store");
   const [loading, setLoading] = useState(true);
   const [savingStore, setSavingStore] = useState(false);
+  const [savingBrand, setSavingBrand] = useState(false);
   const [savingProtection, setSavingProtection] = useState(false);
 
   const [blocklist, setBlocklist] = useState<AdminBlocklistItemDto[]>([]);
@@ -262,6 +309,19 @@ export default function SettingsPage() {
     },
   });
 
+  const brandForm = useForm<BrandSettingsForm>({
+    resolver: zodResolver(brandSettingsSchema),
+    defaultValues: {
+      siteName: "HeFly",
+      siteTagline: "Everyday Menswear Built Right.",
+      headerLogoUrl: "",
+      footerLogoUrl: "",
+      faviconUrl: "",
+      ogImageUrl: "",
+      announcementText: "",
+    },
+  });
+
   const loadSettings = useCallback(async () => {
     setLoading(true);
     try {
@@ -273,6 +333,7 @@ export default function SettingsPage() {
       const inv = data.inventory;
       const ai = data.ai_assistant;
       const op = data.order_protection;
+      const br = data.brand;
 
       storeForm.reset({
         insideDhakaTaka: dc ? Math.round(dc.insideDhakaPaisa / 100) : 60,
@@ -322,6 +383,16 @@ export default function SettingsPage() {
         ordersPerIpPerHour: op?.rateLimits?.ordersPerIpPerHour ?? 10,
         ordersCooldownSeconds: op?.rateLimits?.ordersCooldownSeconds ?? 45,
       });
+
+      brandForm.reset({
+        siteName: br?.siteName ?? sc?.brandName ?? "HeFly",
+        siteTagline: br?.siteTagline ?? "Everyday Menswear Built Right.",
+        headerLogoUrl: br?.headerLogoUrl ?? "",
+        footerLogoUrl: br?.footerLogoUrl ?? "",
+        faviconUrl: br?.faviconUrl ?? "",
+        ogImageUrl: br?.ogImageUrl ?? "",
+        announcementText: br?.announcementText ?? "",
+      });
     } catch (err) {
       toast.error(
         err instanceof AdminApiError ? err.message : "Failed to load settings.",
@@ -329,7 +400,7 @@ export default function SettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [protectionForm, storeForm]);
+  }, [brandForm, protectionForm, storeForm]);
 
   const loadBlocklist = useCallback(async () => {
     try {
@@ -425,6 +496,35 @@ export default function SettingsPage() {
       );
     } finally {
       setSavingStore(false);
+    }
+  }
+
+  async function saveBrand(values: BrandSettingsForm) {
+    setSavingBrand(true);
+    try {
+      await adminApiFetch("/settings", {
+        method: "PATCH",
+        body: JSON.stringify({
+          brand: {
+            siteName: values.siteName,
+            siteTagline: values.siteTagline,
+            headerLogoUrl: values.headerLogoUrl.trim() || null,
+            footerLogoUrl: values.footerLogoUrl.trim() || null,
+            faviconUrl: values.faviconUrl.trim() || null,
+            ogImageUrl: values.ogImageUrl.trim() || null,
+            announcementText: values.announcementText.trim(),
+          },
+        }),
+      });
+      toast.success("Brand & logo settings saved and storefront revalidated.");
+    } catch (err) {
+      toast.error(
+        err instanceof AdminApiError
+          ? err.message
+          : "Failed to save brand settings.",
+      );
+    } finally {
+      setSavingBrand(false);
     }
   }
 
@@ -537,6 +637,13 @@ export default function SettingsPage() {
             onClick={() => setTab("store")}
           >
             Store Settings
+          </Button>
+          <Button
+            type="button"
+            variant={tab === "brand" ? "default" : "outline"}
+            onClick={() => setTab("brand")}
+          >
+            Brand &amp; Logos
           </Button>
           <Button
             type="button"
@@ -886,15 +993,33 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-bold uppercase text-slate-700">
-              <Checkbox
-                checked={storeForm.watch("mapEnabled")}
-                onCheckedChange={(c) =>
-                  storeForm.setValue("mapEnabled", Boolean(c))
-                }
-              />
-              <span>Show Map on Storefront</span>
-            </label>
+            <div className="space-y-2">
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-xs font-bold uppercase text-slate-700">
+                <Checkbox
+                  checked={storeForm.watch("mapEnabled")}
+                  onCheckedChange={(c) =>
+                    storeForm.setValue("mapEnabled", Boolean(c))
+                  }
+                />
+                <span>Show Map on Storefront</span>
+              </label>
+
+              {!storeForm.watch("mapEnabled") &&
+                Boolean(
+                  parseGoogleMapsEmbedClient(
+                    storeForm.watch("mapEmbedUrl") || "",
+                  ),
+                ) && (
+                  <div
+                    role="status"
+                    className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900"
+                  >
+                    Map URL is saved, but currently hidden on Storefront. Turn
+                    on &lsquo;Show Map on Storefront&rsquo; and click Save Store
+                    Settings to display it in the Footer.
+                  </div>
+                )}
+            </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
@@ -968,20 +1093,67 @@ export default function SettingsPage() {
                 storeForm.watch("mapEmbedUrl") || "",
               );
               if (!previewUrl) return null;
+              const previewTitle =
+                storeForm.watch("mapTitle")?.trim() || "VISIT HEFLY";
+              const previewAddr =
+                storeForm.watch("mapAddressLabel")?.trim() ||
+                storeForm.watch("address")?.trim() ||
+                "";
+              const previewHours =
+                storeForm.watch("businessHours")?.trim() || "";
+              const rawDir = storeForm.watch("mapDirectionsUrl")?.trim();
+              const previewDir =
+                rawDir && isValidGoogleMapsDirectionsClient(rawDir)
+                  ? rawDir
+                  : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(previewAddr || "HeFly Bangladesh")}`;
+
               return (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <p className="text-xs font-semibold text-slate-600">
-                    Live Map Preview
+                    Live Map Preview (Storefront Footer Size)
                   </p>
-                  <div className="h-48 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                    <iframe
-                      src={previewUrl}
-                      loading="lazy"
-                      referrerPolicy="no-referrer-when-downgrade"
-                      title={storeForm.watch("mapTitle") || "Map Preview"}
-                      className="h-full w-full border-0"
-                      allowFullScreen
-                    />
+                  <div className="max-w-[400px] rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-xl bg-rose-50 text-rose-600">
+                        <MapPin className="size-4" strokeWidth={2} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-extrabold uppercase tracking-wider text-slate-900">
+                          {previewTitle}
+                        </p>
+                        {previewAddr && (
+                          <p className="truncate text-[11px] text-slate-500">
+                            {previewAddr}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-2.5 h-[145px] w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                      <iframe
+                        src={previewUrl}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                        title={previewTitle}
+                        className="h-full w-full border-0"
+                        allowFullScreen
+                      />
+                    </div>
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <a
+                        href={previewDir}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-slate-900 hover:underline"
+                      >
+                        <span>Open in Google Maps</span>
+                        <ArrowUpRight className="size-3" strokeWidth={2.2} />
+                      </a>
+                      {previewHours && (
+                        <span className="text-slate-500">{previewHours}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -995,6 +1167,181 @@ export default function SettingsPage() {
                   <Save className="size-4" strokeWidth={1.9} />
                 )}
                 <span>Save Store Settings</span>
+              </Button>
+            </div>
+          </section>
+        </form>
+      ) : tab === "brand" ? (
+        <form
+          onSubmit={brandForm.handleSubmit(saveBrand)}
+          className="space-y-4"
+        >
+          <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex size-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                  <Palette className="size-4" strokeWidth={2} />
+                </span>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">
+                    Brand Identity &amp; Logos
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Customize storefront logos, favicon, OG image, and tagline. Blank falls back to static hefly-web-kit / Cormorant Garamond wordmark.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  brandForm.setValue("headerLogoUrl", "/brand/logo-navy.svg");
+                  brandForm.setValue("footerLogoUrl", "/brand/logo-navy.svg");
+                  brandForm.setValue("faviconUrl", "/brand/favicon-32.png");
+                  brandForm.setValue("ogImageUrl", "/brand/social-1080.png");
+                  toast.success("Loaded default hefly-web-kit brand assets.");
+                }}
+              >
+                <RotateCcw className="size-3.5" strokeWidth={1.9} />
+                <span>Use Default Brand Kit</span>
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <Label htmlFor="br-name">Site Name</Label>
+                <Input
+                  id="br-name"
+                  className="mt-1.5"
+                  {...brandForm.register("siteName")}
+                />
+                {brandForm.formState.errors.siteName && (
+                  <p className="mt-1 text-xs text-rose-600">
+                    {brandForm.formState.errors.siteName.message}
+                  </p>
+                )}
+              </div>
+              <div>
+                <Label htmlFor="br-tagline">Site Tagline</Label>
+                <Input
+                  id="br-tagline"
+                  className="mt-1.5"
+                  {...brandForm.register("siteTagline")}
+                />
+              </div>
+            </div>
+
+            <div>
+              <Label htmlFor="br-ann">
+                Top Announcement Text (Optional — leave blank to hide)
+              </Label>
+              <Input
+                id="br-ann"
+                placeholder="e.g. Free nationwide delivery on orders over ৳3,000"
+                className="mt-1.5"
+                {...brandForm.register("announcementText")}
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <div className="space-y-1.5">
+                <ImageUploader
+                  folder="brand"
+                  label="Header Logo (PNG/WebP/JPG or /brand/logo-navy.svg)"
+                  value={brandForm.watch("headerLogoUrl")}
+                  onChange={(url) =>
+                    brandForm.setValue("headerLogoUrl", url, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => brandForm.setValue("headerLogoUrl", "")}
+                >
+                  Reset to Cormorant Wordmark
+                </Button>
+              </div>
+
+              <div className="space-y-1.5">
+                <ImageUploader
+                  folder="brand"
+                  label="Footer Logo (Optional)"
+                  value={brandForm.watch("footerLogoUrl")}
+                  onChange={(url) =>
+                    brandForm.setValue("footerLogoUrl", url, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => brandForm.setValue("footerLogoUrl", "")}
+                >
+                  Reset to Cormorant Wordmark
+                </Button>
+              </div>
+
+              <div className="space-y-1.5">
+                <ImageUploader
+                  folder="brand"
+                  label="Favicon (32x32 or 96x96 PNG)"
+                  value={brandForm.watch("faviconUrl")}
+                  onChange={(url) =>
+                    brandForm.setValue("faviconUrl", url, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() =>
+                    brandForm.setValue("faviconUrl", "/brand/favicon-32.png")
+                  }
+                >
+                  Reset to Default Favicon
+                </Button>
+              </div>
+
+              <div className="space-y-1.5">
+                <ImageUploader
+                  folder="brand"
+                  label="Social / OG Share Image (1080x1080+)"
+                  value={brandForm.watch("ogImageUrl")}
+                  onChange={(url) =>
+                    brandForm.setValue("ogImageUrl", url, {
+                      shouldValidate: true,
+                    })
+                  }
+                />
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  onClick={() =>
+                    brandForm.setValue("ogImageUrl", "/brand/social-1080.png")
+                  }
+                >
+                  Reset to Default OG Image
+                </Button>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <Button type="submit" disabled={savingBrand}>
+                {savingBrand ? (
+                  <Loader2 className="size-4 animate-spin" strokeWidth={2} />
+                ) : (
+                  <Save className="size-4" strokeWidth={1.9} />
+                )}
+                <span>Save Brand &amp; Logos</span>
               </Button>
             </div>
           </section>

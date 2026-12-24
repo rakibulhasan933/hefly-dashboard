@@ -38,7 +38,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { ANALYTICS_RANGES, type AdminRole } from "@/lib/contracts";
+import type { AdminRole } from "@/lib/contracts";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
@@ -181,7 +181,7 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading, logout } = useAdminAuth();
-  const { range, setRange, openCopilot } = useAdminCommand();
+  const { openCopilot } = useAdminCommand();
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState("");
@@ -222,7 +222,9 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           <p className="text-xs text-slate-500">
             Your staff role has access to order management only.
           </p>
-          <Button render={<Link href="/orders" />}>Go to Orders</Button>
+          <Button nativeButton={false} render={<Link href="/orders" />}>
+            Go to Orders
+          </Button>
         </div>
       </div>
     );
@@ -248,8 +250,8 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-[#F8FAFC]">
-      {/* Desktop sidebar */}
-      <aside className="no-print hidden lg:flex lg:w-64 lg:flex-col lg:shrink-0 border-r border-slate-200/80 bg-white">
+      {/* Desktop sidebar (sticky full viewport height) */}
+      <aside className="no-print hidden lg:sticky lg:top-0 lg:z-30 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:shrink-0 lg:self-start border-r border-slate-200/80 bg-white">
         <div className="flex h-16 items-center justify-between border-b border-slate-100 px-4">
           <Link
             href={user.role === "staff" ? "/orders" : "/"}
@@ -370,30 +372,6 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {canUseAiAndAnalytics && (
-              <div
-                role="group"
-                aria-label="Analytics date range"
-                className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/80 p-0.5"
-              >
-                {ANALYTICS_RANGES.map((r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    onClick={() => setRange(r)}
-                    className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11px] font-bold uppercase transition-all cursor-pointer",
-                      range === r
-                        ? "bg-white text-indigo-700 shadow-2xs"
-                        : "text-slate-500 hover:text-slate-800",
-                    )}
-                  >
-                    {r.toUpperCase()}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {canUseAiAndAnalytics && (
               <Button
                 type="button"
