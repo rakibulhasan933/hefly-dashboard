@@ -6,8 +6,10 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   Boxes,
+  ChevronDown,
   FolderTree,
   Images,
+  KeyRound,
   LayoutDashboard,
   Loader2,
   LogOut,
@@ -29,8 +31,16 @@ import {
   useAdminCommand,
 } from "@/components/admin/admin-command-context";
 import { AiCopilotDrawer } from "@/components/admin/ai-copilot-drawer";
+import { SecurityPasswordCard } from "@/components/admin/security-password-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Sheet,
   SheetContent,
@@ -185,11 +195,31 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [globalQuery, setGlobalQuery] = React.useState("");
+  const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
+  const [staffPwDialogOpen, setStaffPwDialogOpen] = React.useState(false);
+  const profileMenuRef = React.useRef<HTMLDivElement | null>(null);
 
-  const isLoginRoute = pathname === "/login";
+  const isPublicAuthRoute =
+    pathname === "/login" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password";
 
   React.useEffect(() => {
-    if (loading || isLoginRoute) return;
+    if (!profileMenuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [profileMenuOpen]);
+
+  React.useEffect(() => {
+    if (loading || isPublicAuthRoute) return;
     if (!user) {
       router.replace("/login");
       return;
@@ -197,9 +227,9 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
     if (user.role === "staff" && !pathname.startsWith("/orders")) {
       router.replace("/orders");
     }
-  }, [loading, isLoginRoute, user, pathname, router]);
+  }, [loading, isPublicAuthRoute, user, pathname, router]);
 
-  if (isLoginRoute) {
+  if (isPublicAuthRoute) {
     return <>{children}</>;
   }
 
@@ -278,13 +308,36 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           <SidebarNav role={user.role} pathname={pathname} />
         </div>
 
-        <div className="border-t border-slate-100 p-3.5 space-y-2.5 bg-slate-50/50">
+        <div className="border-t border-slate-100 p-3.5 space-y-2 bg-slate-50/50">
           <div className="min-w-0 px-1">
             <p className="truncate text-xs font-bold text-slate-900">{user.name}</p>
             <p className="truncate text-[11px] text-slate-500">
               {user.email}
             </p>
           </div>
+          {user.role === "staff" ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setStaffPwDialogOpen(true)}
+              className="w-full"
+            >
+              <KeyRound className="size-3.5" strokeWidth={1.9} />
+              <span>Change Password</span>
+            </Button>
+          ) : (
+            <Button
+              nativeButton={false}
+              render={<Link href="/settings?tab=security" />}
+              variant="outline"
+              size="sm"
+              className="w-full"
+            >
+              <KeyRound className="size-3.5" strokeWidth={1.9} />
+              <span>Change Password</span>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -336,6 +389,37 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
                 </div>
                 <div className="border-t border-slate-200 p-4 space-y-2 bg-slate-50">
                   <p className="text-xs font-bold text-slate-900">{user.name}</p>
+                  {user.role === "staff" ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setMobileNavOpen(false);
+                        setStaffPwDialogOpen(true);
+                      }}
+                      className="w-full"
+                    >
+                      <KeyRound className="size-3.5" strokeWidth={1.9} />
+                      <span>Change Password</span>
+                    </Button>
+                  ) : (
+                    <Button
+                      nativeButton={false}
+                      render={
+                        <Link
+                          href="/settings?tab=security"
+                          onClick={() => setMobileNavOpen(false)}
+                        />
+                      }
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                    >
+                      <KeyRound className="size-3.5" strokeWidth={1.9} />
+                      <span>Change Password</span>
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -384,9 +468,76 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
               </Button>
             )}
 
-            <Badge variant="secondary" className="hidden md:inline-flex capitalize">
-              {user.role}
-            </Badge>
+            <div ref={profileMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                className="inline-flex h-9 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50/80 px-2.5 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-100"
+              >
+                <span className="hidden sm:inline max-w-[120px] truncate">
+                  {user.name}
+                </span>
+                <Badge variant="secondary" className="capitalize text-[10px]">
+                  {user.role}
+                </Badge>
+                <ChevronDown className="size-3.5 text-slate-400" strokeWidth={2} />
+              </button>
+
+              {profileMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-52 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg z-50"
+                >
+                  <div className="border-b border-slate-100 px-2.5 py-2 mb-1">
+                    <p className="truncate text-xs font-bold text-slate-900">
+                      {user.name}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {user.email}
+                    </p>
+                  </div>
+                  {user.role === "staff" ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        setStaffPwDialogOpen(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <KeyRound className="size-3.5 text-slate-500" />
+                      <span>Change Password</span>
+                    </button>
+                  ) : (
+                    <Link
+                      href="/settings?tab=security"
+                      role="menuitem"
+                      onClick={() => setProfileMenuOpen(false)}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                    >
+                      <KeyRound className="size-3.5 text-slate-500" />
+                      <span>Change Password</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={loggingOut}
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      void handleLogout();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    <LogOut className="size-3.5" />
+                    <span>Logout</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </header>
 
@@ -396,6 +547,21 @@ function AdminShellInner({ children }: { children: React.ReactNode }) {
           </React.ViewTransition>
         </main>
       </div>
+
+      <Dialog open={staffPwDialogOpen} onOpenChange={setStaffPwDialogOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>Change Password</DialogTitle>
+            <DialogDescription>
+              Keep your account secure by rotating your admin password.
+            </DialogDescription>
+          </DialogHeader>
+          <SecurityPasswordCard
+            compact
+            onSuccess={() => setStaffPwDialogOpen(false)}
+          />
+        </DialogContent>
+      </Dialog>
 
       {canUseAiAndAnalytics && <AiCopilotDrawer />}
     </div>

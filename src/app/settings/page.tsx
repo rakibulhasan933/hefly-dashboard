@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowUpRight, Loader2, MapPin, Palette, Plus, RotateCcw, Save, ShieldAlert, Trash2 } from "lucide-react";
+import { ArrowUpRight, KeyRound, Loader2, MapPin, Palette, Plus, RotateCcw, Save, ShieldAlert, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ImageUploader } from "@/components/admin/image-uploader";
+import { SecurityPasswordCard } from "@/components/admin/security-password-card";
 import { AdminApiError, adminApiFetch } from "@/lib/api";
 import {
   BD_PHONE_REGEX,
@@ -232,7 +233,23 @@ const brandSettingsSchema = z.object({
 type BrandSettingsForm = z.infer<typeof brandSettingsSchema>;
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState<"store" | "brand" | "protection" | "blocklist">("store");
+  const [tab, setTab] = useState<
+    "store" | "brand" | "protection" | "blocklist" | "security"
+  >("store");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (
+      t === "store" ||
+      t === "brand" ||
+      t === "protection" ||
+      t === "blocklist" ||
+      t === "security"
+    ) {
+      setTab(t);
+    }
+  }, []);
   const [loading, setLoading] = useState(true);
   const [savingStore, setSavingStore] = useState(false);
   const [savingBrand, setSavingBrand] = useState(false);
@@ -658,6 +675,14 @@ export default function SettingsPage() {
             onClick={() => setTab("blocklist")}
           >
             Blocklist
+          </Button>
+          <Button
+            type="button"
+            variant={tab === "security" ? "default" : "outline"}
+            onClick={() => setTab("security")}
+          >
+            <KeyRound className="size-3.5" strokeWidth={1.9} />
+            <span>Security</span>
           </Button>
         </div>
       </div>
@@ -1468,6 +1493,8 @@ export default function SettingsPage() {
             </Button>
           </div>
         </form>
+      ) : tab === "security" ? (
+        <SecurityPasswordCard />
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
           {/* Add Blocklist Entry */}

@@ -1,9 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Eye, EyeOff, Loader2, Shield } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, Shield } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -19,6 +20,20 @@ const loginSchema = z.object({
   password: z.string().min(1, "Enter your password"),
 });
 type LoginFormValues = z.infer<typeof loginSchema>;
+
+function ResetSuccessNotice() {
+  const sp = useSearchParams();
+  if (sp.get("reset") !== "1") return null;
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800"
+    >
+      <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
+      <span>Password updated. Sign in with your new password.</span>
+    </div>
+  );
+}
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -79,6 +94,12 @@ export default function AdminLoginPage() {
           </div>
         </div>
 
+        {!serverError && (
+          <React.Suspense fallback={null}>
+            <ResetSuccessNotice />
+          </React.Suspense>
+        )}
+
         {serverError && (
           <div
             role="alert"
@@ -108,7 +129,15 @@ export default function AdminLoginPage() {
           </div>
 
           <div>
-            <Label htmlFor="admin-password">Password</Label>
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="admin-password">Password</Label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-semibold text-indigo-600 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
             <div className="relative mt-1.5">
               <Input
                 id="admin-password"

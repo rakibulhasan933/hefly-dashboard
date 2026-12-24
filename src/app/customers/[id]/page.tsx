@@ -3,24 +3,32 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Loader2, MapPin, UserCheck } from "lucide-react";
+import { ArrowLeft, Loader2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
-import { AdminApiError, adminApiFetch } from "@/lib/api";
-import { formatBdtPaisa, type AdminCustomerDetailDto } from "@/lib/contracts";
+import { CustomerAddressesManager } from "@/components/admin/customer-addresses-manager";
 import { OrderStatusPill } from "@/components/admin/status-badge";
 import { Badge } from "@/components/ui/badge";
+import { AdminApiError, adminApiFetch } from "@/lib/api";
+import { formatBdtPaisa, type AdminCustomerDetailDto } from "@/lib/contracts";
 
 export default function CustomerDetailPage() {
   const params = useParams<{ id: string }>();
-  const customerId = params?.id;
+  const rawId = params?.id ? decodeURIComponent(params.id) : "";
 
   const [customer, setCustomer] = useState<AdminCustomerDetailDto | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchCustomer = useCallback(async () => {
-    if (!customerId) return null;
-    return adminApiFetch<AdminCustomerDetailDto>(`/customers/${customerId}`);
-  }, [customerId]);
+    if (!rawId) return null;
+    return adminApiFetch<AdminCustomerDetailDto>(
+      `/customers/${encodeURIComponent(rawId)}`,
+    );
+  }, [rawId]);
+
+  const reloadCustomer = useCallback(async () => {
+    const data = await fetchCustomer();
+    if (data) setCustomer(data);
+  }, [fetchCustomer]);
 
   useEffect(() => {
     let active = true;
@@ -56,11 +64,11 @@ export default function CustomerDetailPage() {
 
   if (!customer) {
     return (
-      <div className="border border-border bg-white p-8 text-center space-y-3">
+      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-3 shadow-sm">
         <p className="text-sm font-bold">Customer not found</p>
         <Link
           href="/customers"
-          className="inline-flex h-9 items-center border border-border px-4 text-xs font-bold uppercase"
+          className="inline-flex h-9 items-center rounded-xl border border-slate-200 px-4 text-xs font-bold uppercase hover:bg-slate-50"
         >
           Back to Customers
         </Link>
@@ -87,7 +95,9 @@ export default function CustomerDetailPage() {
             <h1 className="text-xl font-extrabold uppercase tracking-tight">
               {customer.name}
             </h1>
-            {customer.emailVerifiedAt ? (
+            {customer.isGuest ? (
+              <Badge variant="outline">Guest Checkout Profile</Badge>
+            ) : customer.emailVerifiedAt ? (
               <Badge variant="outline">
                 <UserCheck className="size-3" strokeWidth={1.9} />
                 Verified
@@ -97,21 +107,21 @@ export default function CustomerDetailPage() {
             )}
           </div>
           <p className="text-xs text-muted-foreground mt-0.5">
-            {customer.email} · Joined{" "}
+            {customer.email ? `${customer.email} · ` : ""}First seen{" "}
             {new Date(customer.createdAt).toLocaleDateString()}
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section className="lg:col-span-4 space-y-4">
+        <section className="lg:col-span-5 space-y-4">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-2 text-xs">
             <h2 className="font-bold text-slate-900 border-b border-slate-100 pb-2">
               Profile Summary
             </h2>
             <div className="flex justify-between py-1">
               <span className="text-slate-500">Phone</span>
-              <strong>{customer.phone || "—"}</strong>
+              <strong className="tabular-nums">{customer.phone || "—"}</strong>
             </div>
             <div className="flex justify-between py-1">
               <span className="text-slate-500">Preferred Size</span>
@@ -129,60 +139,20 @@ export default function CustomerDetailPage() {
                 {formatBdtPaisa(totalSpentPaisa)}
               </strong>
             </div>
-            <div className="border-t border-slate-100 pt-2 space-y-1 text-[11px] text-slate-500">
-              <p>
-                Order Email:{" "}
-                <strong>{customer.notificationPrefs?.orderEmail ? "On" : "Off"}</strong>
-              </p>
-              <p>
-                Promo Email:{" "}
-                <strong>{customer.notificationPrefs?.promoEmail ? "On" : "Off"}</strong>
-              </p>
-              <p>
-                SMS Updates:{" "}
-                <strong>{customer.notificationPrefs?.smsUpdates ? "On" : "Off"}</strong>
-              </p>
-            </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm space-y-3 text-xs">
-            <h2 className="font-bold text-slate-900 border-b border-slate-100 pb-2">
-              Saved Addresses ({customer.addresses.length})
-            </h2>
-            {customer.addresses.length === 0 ? (
-              <p className="text-slate-500">No saved addresses.</p>
-            ) : (
-              <div className="space-y-2">
-                {customer.addresses.map((addr) => (
-                  <div
-                    key={addr.id}
-                    className="rounded-xl border border-slate-200 p-3 space-y-1"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 font-bold uppercase">
-                        <MapPin className="size-3" strokeWidth={1.9} />
-                        {addr.label}
-                      </span>
-                      {addr.isDefault && <Badge variant="info">Default</Badge>}
-                    </div>
-                    <p className="font-semibold">
-                      {addr.recipientName} · {addr.phone}
-                    </p>
-                    <p className="text-slate-500">
-                      {addr.addressLine}, {addr.area}, {addr.district} (
-                      {addr.zone === "inside_dhaka"
-                        ? "Inside Dhaka"
-                        : "Outside Dhaka"}
-                      )
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+            <CustomerAddressesManager
+              customerKey={customer.customerKey}
+              customerName={customer.name}
+              defaultPhone={customer.phone}
+              addresses={customer.addresses}
+              onChanged={reloadCustomer}
+            />
           </div>
         </section>
 
-        <section className="lg:col-span-8 rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden">
+        <section className="lg:col-span-7 rounded-2xl border border-slate-200/80 bg-white shadow-sm overflow-hidden self-start">
           <div className="border-b border-slate-100 px-5 py-3.5">
             <h2 className="text-sm font-bold text-slate-900">
               Order History ({customer.orders.length})
@@ -202,7 +172,9 @@ export default function CustomerDetailPage() {
                   className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 hover:bg-slate-50 text-xs"
                 >
                   <div>
-                    <p className="font-bold text-slate-900">{order.orderNumber}</p>
+                    <p className="font-bold text-slate-900">
+                      {order.orderNumber}
+                    </p>
                     <p className="text-[11px] text-slate-500">
                       {new Date(order.createdAt).toLocaleString()} ·{" "}
                       {order.paymentMethod.replace("_", " ").toUpperCase()}
